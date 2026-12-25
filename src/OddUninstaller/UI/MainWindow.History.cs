@@ -37,12 +37,16 @@ public partial class MainWindow
         HistoryList.Children.Add(hint);
     }
 
+    /// <summary>Whether the app is among what can be put back. What an uninstaller took away stays gone.</summary>
+    private static bool Itself(HistoryEntry entry) => entry.Source is AppSource.MacApp or AppSource.AppImage or AppSource.Portable || !entry.AppRemoved
+        || entry.Items.Any(item => item.Kind == LeftoverKind.RegistryKey && item.Path.Contains(@"\CurrentVersion\Uninstall\", StringComparison.OrdinalIgnoreCase));
+
     private UIElement HistoryCard(HistoryEntry entry, DateTime now)
     {
         var removed = entry.Items.Where(item => item.Error is null).ToList();
         string things = removed.Count switch { 0 => "", 1 => Parts.T("1 leftover"), _ => LocalizationService.Format("{0} leftovers", removed.Count) };
         string when = Parts.Day(entry.When, now) + " " + entry.When.ToString("t", CultureInfo.CurrentCulture);
-        var about = new TextBlock { Text = string.Join("  ·  ", new[] { entry.Version, when, things, removed.Count > 0 && removed.All(item => item.Restored) ? Parts.T("It was put back") : null }.Where(part => !string.IsNullOrEmpty(part))) };
+        var about = new TextBlock { Text = string.Join("  ·  ", new[] { entry.Version, when, things, removed.Count > 0 && removed.All(item => item.Restored) ? Parts.T(Itself(entry) ? "It was put back" : "Its leftovers were put back") : null }.Where(part => !string.IsNullOrEmpty(part))) };
         AutomationProperties.SetLiveSetting(about, AutomationLiveSetting.Polite);
         if (_undoing.Contains(entry.Id))
             about.Text = Parts.T("Putting it back...");

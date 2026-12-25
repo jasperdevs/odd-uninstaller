@@ -353,7 +353,8 @@ internal sealed class AppList : Grid
             _name.Text = app.Name;
             _name.ToolTip = app.Location;
             _size.Text = Parts.Size(app.SizeBytes);
-            _used.Text = Parts.Used(app.LastUsed, _list.Now);
+            // Nobody looks for it, unless that is what the list is in the order of.
+            _used.Text = app.LastUsed is null && _list.Sort == SortBy.LastUsed ? Parts.T("Use not known") : Parts.Used(app.LastUsed, _list.Now);
             About();
             _tick.IsEnabled = _remove.IsEnabled = !app.IsProtected;
             ShowTick(_list._ticked);

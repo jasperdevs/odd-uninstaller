@@ -3,6 +3,7 @@
 # It changes the look and the screen of the Mac, so it only runs on the clean machines of GitHub Actions.
 #
 #   scripts/site/mac.sh <folder for the pictures>
+#   ONLY=terminal scripts/site/mac.sh <folder>      Terminal does not start on a machine that took the others
 set -euo pipefail
 
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo "This is only for a machine that nobody uses." >&2; exit 1; }
@@ -27,6 +28,7 @@ if [ "${ONLY:-}" != terminal ]; then
     sleep 25
     screencapture -x "$out/screen.png"
     wait $taking
+    exit 0
 fi
 
 # Apple's own Terminal, while somebody types the command into it. After each step it waits until its picture is taken.

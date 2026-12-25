@@ -143,7 +143,7 @@ public partial class MainWindow
         var answers = new List<UIElement> { WindowParts.Answer("Back to apps", LeaveDetails, cancels: true) };
         if (!app.IsProtected)
             answers.Add(WindowParts.Answer("Remove", () => _ = RemoveFromDetailsAsync(app), does: true));
-        ShowStep(parts, belongs is { Count: > 0 } ? Parts.Text(Parts.T("Nothing is removed yet. You choose what goes."), Sizes.SmallText, quiet: true) : null, [.. answers]);
+        ShowStep(parts, belongs is { Count: > 0 } ? Parts.Text(Parts.T("Looking changes nothing."), Sizes.SmallText, quiet: true) : null, [.. answers]);
     }
 
     /// <summary>When it is called off, the details are still there.</summary>

@@ -100,7 +100,7 @@ async Task TakeAll()
     foreach (int i in (int[])[2, 4])
         window.List.Tick(window.Apps[i].Id, false);
     _ = window.ShowDetailsAsync(window.Apps.Single(one => one.Name == "Inkwell"));
-    await Until(() => Shows(window, "Nothing is removed yet"));
+    await Until(() => Shows(window, "Looking changes nothing."));
     await Take(window, "details");
     window.LeftoversTab.IsChecked = true;
     await Take(window, "leftovers-page");
@@ -130,14 +130,15 @@ async Task TakeAll()
     await Take(window, "unsure-on");
     unsure.IsChecked = false;
     Click(window, "Remove");
-    await Until(() => All<Wpf.Ui.Controls.Button>(window).Any(one => one.IsVisible && one.Content as string == "Put it back")); // a Mac shows the title by itself
+    string back = mac ? "Put it back" : "Put leftovers back"; // an app on a Mac is only its files
+    await Until(() => All<Wpf.Ui.Controls.Button>(window).Any(one => one.IsVisible && one.Content as string == back)); // a Mac shows the title by itself
     await Take(window, "done");
-    Place(window, "Put it back", Button(window, "Put it back"));
+    Place(window, "Put it back", Button(window, back));
     window.HistoryTab.IsChecked = true;
     await Take(window, "history");
     Place(window, "Put back", Button(window, "Put back"));
     window.AppsTab.IsChecked = true;
-    Click(window, "Put it back");
+    Click(window, back);
     await Until(() => system.Engine.History.Load().Single().Items.Any(item => item.Restored));
     await Take(window, "restored");
     File.WriteAllText(Path.Combine(folder, "places.json"), System.Text.Json.JsonSerializer.Serialize(places));

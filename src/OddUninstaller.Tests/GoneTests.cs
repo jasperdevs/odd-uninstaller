@@ -116,6 +116,7 @@ public class GoneTests
     [Fact]
     public async Task ADriveThatIsNotConnectedIsNoMissingUninstaller()
     {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows has drives.");
         using var system = new StandIn(SystemKind.Windows);
         string free = Enumerable.Range('D', 23).Select(letter => (char)letter + @":\").FirstOrDefault(drive => !Directory.Exists(drive)) ?? @"Q:\";
         system.Registry.Add(@"HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall\Driftwood", ("DisplayName", "Driftwood"), ("InstallLocation", free + "Driftwood"), ("UninstallString", $"\"{free}Driftwood\\unins.exe\""));
@@ -189,7 +190,7 @@ public class GoneTests
         var app = system.Program("Inkwell", "Inkwell Labs");
         Assert.False(UninstallEngine.CanChange(app));
         Assert.False(UninstallEngine.HasNoUninstaller(app));
-        system.Registry.Add(app.RegistryKey!, ("ModifyPath", $"\"{app.Location}\\uninstall.exe\" /change"), ("URLInfoAbout", "https://inkwell.example"));
+        system.Registry.Add(app.RegistryKey!, ("ModifyPath", $"\"{Path.Combine(app.Location!, "uninstall.exe")}\" /change"), ("URLInfoAbout", "https://inkwell.example"));
         app = Assert.Single(await system.Engine.ListAsync());
         Assert.Equal("https://inkwell.example", app.Website);
         Assert.True((await system.Engine.ChangeAsync(app)).Removed);

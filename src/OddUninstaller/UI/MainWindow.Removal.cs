@@ -394,7 +394,8 @@ public partial class MainWindow
             var chosen = ticks.Values.SelectMany(one => one).Where(one => one.Box.IsChecked == true).ToList();
             long size = chosen.Sum(one => one.Leftover.SizeBytes ?? 0);
             string count = LocalizationService.Format("{0} of {1} selected", chosen.Count, ticks.Values.Sum(one => one.Count));
-            about.Text = (size > 0 ? $"{count}, {Parts.Size(size)}" : count) + ". " + (chosen.Any(one => one.Leftover.Kind == LeftoverKind.PackageSettings) ? Parts.T("The settings of the package are deleted for good.") : Parts.PutBackHint);
+            long rest = ticks.Values.SelectMany(one => one).Where(one => one.Box.IsChecked != true).Sum(one => one.Leftover.SizeBytes ?? 0);
+            about.Text = (size > 0 ? $"{count}, {Parts.Size(size)}" : count) + ". " + (rest > 0 ? LocalizationService.Format("The rest stays, {0}.", Parts.Size(rest)) + " " : "") + (chosen.Any(one => one.Leftover.Kind == LeftoverKind.PackageSettings) ? Parts.T("The settings of the package are deleted for good.") : Parts.PutBackHint);
             remove.IsEnabled = chosen.Count > 0;
         }
 
@@ -418,7 +419,7 @@ public partial class MainWindow
                 {
                     var heading = Parts.Text(Parts.T(group.Key switch { Confidence.Sure => "Certain", Confidence.Likely => "Likely, have a look", _ => "Not sure, could belong to something else" }), Sizes.SmallText, quiet: true);
                     heading.Margin = new Thickness(0, 12, 0, 8);
-                    if (group.Key != Confidence.Sure && group.Count() > 1)
+                    if (group.Key == Confidence.Likely && group.Count() > 1)
                     {
                         heading.VerticalAlignment = VerticalAlignment.Center;
                         var all = WindowParts.Answer("Select all", () =>

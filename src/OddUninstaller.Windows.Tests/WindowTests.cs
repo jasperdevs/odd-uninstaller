@@ -186,7 +186,7 @@ public class WindowTests
             Assert.All(menu.Items.OfType<System.Windows.Controls.MenuItem>(), item => Assert.DoesNotContain("Icons", item.FontFamily.Source));
             menu.IsOpen = false;
             _ = window.ShowDetailsAsync(inkwell);
-            Until(() => Shows(window, "Nothing is removed yet"));
+            Until(() => Shows(window, "Looking changes nothing."));
             Assert.True(Shows(window, "Inkwell Labs") || kind != SystemKind.Windows);
             Take(window, look, dark, "16-details");
             Click(window, "Look it up online");
@@ -404,7 +404,7 @@ public class WindowTests
         _ = window.StartRemovalAsync([window.Apps.Single(app => app.Name == "Inkwell")]);
         Until(() => Shows(window, "It may have a window behind this one."));
         Click(window, "Stop waiting");
-        Until(() => Shows(window, "Its uninstaller may still be open. Look for its window."));
+        Until(() => Shows(window, "Look for its window and close it first."));
         Click(window, "Back to apps");
         end.Set();
         AppThread.Settle();
@@ -518,9 +518,10 @@ public class WindowTests
         using var system = Demo.Create(SystemKind.Windows);
         var window = Open(system, SystemKind.Windows, false);
         int asked = 0;
-        window.Answers = (_, _, _) =>
+        window.Answers = (title, _, _) =>
         {
-            asked++;
+            // On a fast computer the first one has begun by now, and then a message says so.
+            asked += title.StartsWith("Remove ", StringComparison.Ordinal) ? 1 : 0;
             AppThread.Settle(); // a dialog runs the messages of the window too
             return true;
         };

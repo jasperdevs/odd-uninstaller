@@ -102,7 +102,7 @@ internal sealed class Removal(UninstallEngine engine, IReadOnlyList<InstalledApp
                 if (await Task.WhenAny(work, _leave.Task) != work)
                 {
                     _ = work.ContinueWith(late => Services.Log.Error("removal.late", late.Exception!), CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
-                    Set(item, RemovalState.Failed, "Its uninstaller may still be open. Look for its window.");
+                    Set(item, RemovalState.Failed, "Its uninstaller may still be open. Look for its window and close it first.");
                     continue;
                 }
 

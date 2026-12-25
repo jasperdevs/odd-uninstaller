@@ -7,8 +7,6 @@ on:
       ground:
         description: What lies behind the windows of the Mac
         default: 26272B
-      only:
-        description: Write terminal to leave out the window of the app
 
 permissions:
   contents: read
@@ -18,7 +16,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26-intel, ubuntu-24.04]
+        include:
+          - { os: macos-26-intel, name: mac }
+          - { os: macos-26-intel, name: terminal }
+          - { os: ubuntu-24.04, name: linux }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     env:
@@ -37,8 +38,8 @@ jobs:
         run: bash scripts/site/mac.sh photos
         env:
           GROUND: ${{ inputs.ground }}
-          ONLY: ${{ inputs.only }}
-      - if: runner.os == 'Linux' && inputs.only == ''
+          ONLY: ${{ matrix.name }}
+      - if: runner.os == 'Linux'
         run: |
           sudo apt-get update -q
           sudo apt-get install -yq xvfb openbox xcompmgr imagemagick dbus-x11 libglib2.0-bin gsettings-desktop-schemas dconf-gsettings-backend fonts-cantarell
@@ -46,5 +47,5 @@ jobs:
       - uses: actions/upload-artifact@v5
         if: always()
         with:
-          name: Photos-${{ matrix.os }}
+          name: Photos-${{ matrix.name }}
           path: photos/

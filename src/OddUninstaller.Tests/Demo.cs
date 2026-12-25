@@ -159,6 +159,7 @@ internal static class Demo
         Large(system, "home/me/.config/inkwell-themes/themes.zip", 4);
         system.Write("home/me/.config/inkwell/settings.toml");
         system.Make("home/me/Apps");
+        system.Write("home/me/Apps/Tide Table.AppImage", "something else");
         system.Write("home/me/.local/share/applications/saltmarsh.desktop", $"[Desktop Entry]\nType=Application\nName=Saltmarsh\nExec={system.At("home/me").Replace('\\', '/')}/Apps/Saltmarsh.AppImage %U\n");
         system.Write("home/me/.config/autostart/saltmarsh.desktop", $"[Desktop Entry]\nType=Application\nName=Saltmarsh\nExec={system.At("home/me").Replace('\\', '/')}/Apps/Saltmarsh.AppImage --tray\n");
         Large(system, "home/me/.local/share/saltmarsh/tides.db", 126);
