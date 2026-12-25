@@ -38,6 +38,11 @@ Then look at the pictures the tests make, and commit the submodule.
 - The addresses and the name of the app in one place, so that `UpdateService` and `WhatsNewWindow` could be shared.
 - On macOS 26 the main answer of a window is as grey as the others. `SetButton` in `MacControls.cs` only sets `setTintProminence:` there,
   and an app that isn't built for the new look seems not to show it. Setting `setBezelColor:` too would help, as before macOS 26.
+- `MacDesktop` starts every app without the Dock, and so without menus and without Command and Tab. An app with a window needs all of
+  them: `src/OddUninstaller.Desktop/OwnApp.Desktop.cs`. Without an Edit menu, not even pasting works in the search box of the sidebar.
+- `LinuxDesktop` calls the window of every app `OddSnap`, so the bar of the desktop groups them. The same file changes that.
+- `ApplyFluentControlTheme` sets the accent after the new look, so buttons that are there keep the color of the old mode. `App.ApplyLook`
+  here calls it twice.
 
 These are copies from [odd-suite](https://github.com/jasperdevs/odd-suite): `site/src/tokens.css`, `site/src/fonts/`, `scripts/logo/logo.py`, and `assets/odduninstaller-name.svg`, which its `font/wordmark.py` writes. After a change of the logo, run `scripts/logo/make.py` and make the name again.
 
@@ -57,4 +62,5 @@ What the rules for pictures don't say yet:
 
 - `screencapture -l` of one window shows the glass of the sidebar without what is behind it. On macOS 26 that is an even `#383838`,
   whatever lies behind. `pictures.py` here makes it the `#26272B` of the family, and leaves everything on it as it was.
+- On GitHub's Intel machines with macOS 26, Apple's Terminal waits for its icon for ever. With macOS 15 it starts.
 - The Macs of GitHub have a small screen with one pixel per point. `scripts/site/screen.m` makes a sharp one.
