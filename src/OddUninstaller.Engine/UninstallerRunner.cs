@@ -56,7 +56,7 @@ public sealed class UninstallerRunner : IUninstallerRunner
             return new UninstallOutcome(true, null, null);
         using (process)
         {
-            await WaitForFamilyAsync(process, stop).ConfigureAwait(false);
+            await WaitForFamilyAsync(process, program, stop).ConfigureAwait(false);
             int? code = null;
             try { code = process.ExitCode; }
             catch (InvalidOperationException) { }
@@ -64,12 +64,47 @@ public sealed class UninstallerRunner : IUninstallerRunner
         }
     }
 
-    private static async Task WaitForFamilyAsync(Process first, CancellationToken stop)
+    /// <summary>
+    /// Whether it does a part of the work: the copy of the uninstaller, or a tool that carries out a script. A browser
+    /// that shows a page with questions at the end is none, and stays open for hours.
+    /// </summary>
+    private static bool Works(int id, string? home)
+    {
+        if (ProgramOf(id) is not { } path)
+            return true;
+        if (Path.GetFileNameWithoutExtension(path).ToLowerInvariant() is "msiexec" or "cmd" or "powershell" or "pwsh" or "wscript" or "cscript" or "rundll32" or "regsvr32" or "sc" or "net" or "taskkill" or "reg" or "schtasks")
+            return true;
+        return new[] { Path.GetTempPath(), home, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Temp") }.Any(folder => folder is { Length: > 3 } && path.StartsWith(Path.TrimEndingDirectorySeparator(folder) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [DllImport("kernel32", SetLastError = true)] private static extern IntPtr OpenProcess(uint access, bool inherit, int id);
+    [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)] private static extern bool QueryFullProcessImageNameW(IntPtr process, uint flags, char[] name, ref int length);
+
+    /// <summary>Its file. Windows also says this of programs that run as an administrator.</summary>
+    private static string? ProgramOf(int id)
+    {
+        IntPtr process = OpenProcess(0x1000, false, id);
+        if (process == IntPtr.Zero)
+            return null;
+        try
+        {
+            var name = new char[1024];
+            int length = name.Length;
+            return QueryFullProcessImageNameW(process, 0, name, ref length) ? Path.GetFullPath(new string(name, 0, length)) : null;
+        }
+        finally
+        {
+            CloseHandle(process);
+        }
+    }
+
+    private static async Task WaitForFamilyAsync(Process first, string program, CancellationToken stop)
     {
         DateTime began;
         try { began = first.StartTime; }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException) { began = DateTime.Now; }
 
+        string? home = Path.IsPathFullyQualified(program) && !program.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.Windows) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ? Path.GetDirectoryName(program) : null;
         var family = new HashSet<int> { first.Id };
         // A little pause at the end, since the next one may only just be starting.
         int quiet = 0;
@@ -82,7 +117,7 @@ public sealed class UninstallerRunner : IUninstallerRunner
             {
                 grew = false;
                 foreach (var (id, parent) in alive)
-                    if (family.Contains(parent) && !family.Contains(id) && StartedAfter(id, began))
+                    if (family.Contains(parent) && !family.Contains(id) && StartedAfter(id, began) && Works(id, home))
                         grew |= family.Add(id);
             }
             while (grew);

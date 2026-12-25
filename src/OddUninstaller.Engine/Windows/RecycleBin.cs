@@ -162,8 +162,14 @@ public sealed class RecycleBin : ITrash
         _ => "Windows did not move it to the Recycle Bin.",
     };
 
+    public bool Holds(string keptAt) => Path.IsPathFullyQualified(keptAt) && Path.GetFullPath(keptAt) is var path && path.StartsWith(Path.GetPathRoot(path) + @"$Recycle.Bin\", StringComparison.OrdinalIgnoreCase);
+
     public void Restore(string keptAt, string originalPath)
     {
+        // When somebody else gave the password of an administrator, it is in the Recycle Bin of that person. Looking into
+        // that one says that it needs an administrator, instead of that the file is gone.
+        if (!Files.Exists(keptAt) && Path.GetDirectoryName(keptAt) is { } bin && Directory.Exists(bin))
+            _ = Directory.EnumerateFileSystemEntries(bin).Any();
         Moving.PutBack(keptAt, originalPath);
         // Beside each $R... there is an $I... with where it came from.
         string name = Path.GetFileName(keptAt);

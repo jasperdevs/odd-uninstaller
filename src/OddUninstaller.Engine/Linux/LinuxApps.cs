@@ -146,6 +146,20 @@ public sealed class LinuxApps(Computer computer) : IAppSource
         return all;
     }
 
+    /// <summary>The names of all packages, also of those that are not apps.</summary>
+    public async Task<IReadOnlyList<string>> PackageNamesAsync(CancellationToken stop)
+    {
+        if (PackageManager is not { } manager)
+            return [];
+        var answer = await (manager switch
+        {
+            "apt" => _commands.RunAsync("dpkg-query", ["-W", "-f", @"${Package}\t${db:Status-Status}\n"], stop),
+            "pacman" => _commands.RunAsync("pacman", ["-Qq"], stop),
+            _ => _commands.RunAsync("rpm", ["-qa", "--qf", @"%{NAME}\n"], stop),
+        }).ConfigureAwait(false);
+        return [.. answer.Lines.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => line.Split('\t')).Where(parts => parts.Length == 1 || parts[^1] == "installed").Select(parts => parts[0])];
+    }
+
     private HashSet<string> ProtectedByDnf()
     {
         var names = new HashSet<string>(StringComparer.Ordinal);

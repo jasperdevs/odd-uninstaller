@@ -49,7 +49,7 @@ public static class CommandLine
                 case "list":
                     return await ListAsync(engine, output, options.Contains("--json"));
                 case "leftovers" or "remove" when name.Length > 0:
-                    if (await FindAsync(engine, name, output) is not var (app, installed) || app is null)
+                    if (await FindAsync(engine, name, options.Contains("--yes"), output) is not var (app, installed) || app is null)
                         return 1;
                     return command == "remove" ? await RemoveAsync(engine, app, installed, options, output, input) : await ShowLeftoversAsync(engine, app, installed, output);
                 case "history":
@@ -101,17 +101,25 @@ public static class CommandLine
         _ => (bytes.Value / 1073741824d).ToString("0.##", CultureInfo.InvariantCulture) + " GB",
     };
 
-    /// <summary>The one with exactly this name or id, or the only one that begins with it.</summary>
-    private static async Task<(InstalledApp? App, IReadOnlyList<InstalledApp> Installed)?> FindAsync(UninstallEngine engine, string name, TextWriter output)
+    /// <summary>The one with exactly this name or id, or the only one that begins with it. That is a guess, so somebody has to say yes to it.</summary>
+    private static async Task<(InstalledApp? App, IReadOnlyList<InstalledApp> Installed)?> FindAsync(UninstallEngine engine, string name, bool exact, TextWriter output)
     {
         var installed = await engine.ListAsync();
-        if ((File.Exists(name) || Directory.Exists(name)) && engine.FromPath(name, installed) is { } dropped)
+        // A folder in front of somebody can have the name of an app. It is only meant when it is written as a path.
+        if (name.IndexOfAny(['/', '\\']) >= 0 && Files.Exists(name) && engine.FromPath(name, installed) is { } dropped)
             return (dropped, installed);
         var found = installed.Where(app => app.Id.Equals(name, StringComparison.OrdinalIgnoreCase) || app.Name.Equals(name, StringComparison.OrdinalIgnoreCase) || app.SystemName?.Equals(name, StringComparison.OrdinalIgnoreCase) == true).ToList();
-        if (found.Count == 0)
+        bool guessed = found.Count == 0;
+        if (guessed)
             found = [.. installed.Where(app => app.Name.StartsWith(name, StringComparison.CurrentCultureIgnoreCase))];
-        if (found.Count == 1)
+        if (found.Count == 1 && !(guessed && exact))
             return (found[0], installed);
+        if (found.Count == 1)
+        {
+            await output.WriteLineAsync($"No app is called {name}. Did you mean {found[0].Name}?");
+            return null;
+        }
+
         await output.WriteLineAsync(found.Count == 0 ? $"No app is called {name}." : $"Several apps are called {name}. Use one of these instead:\n" + string.Join('\n', found.Select(app => $"  {app.Id}  ({app.Name} {app.Version})")));
         return null;
     }
@@ -184,7 +192,7 @@ public static class CommandLine
 
         installed = await engine.ListAsync();
         var leftovers = await engine.FindLeftoversAsync(footprint, installed);
-        var chosen = leftovers.Where(one => one.Confidence == Confidence.Sure).ToList();
+        var chosen = UninstallEngine.Ticked(app, force, leftovers).ToList();
         if (options.Contains("--keep"))
             chosen = UninstallEngine.IsItsFiles(app) ? [.. chosen.Where(one => one.Path == app.Location)] : [];
         await ShowAsync(leftovers, output);
@@ -192,10 +200,16 @@ public static class CommandLine
             chosen = [];
         bool itself = !UninstallEngine.IsItsFiles(app) && !force || chosen.Any(one => one.Path == app.Location);
         if (!itself && chosen.Count == 0)
+        {
+            await output.WriteLineAsync($"{app.Name} stays. Nothing was changed.");
             return 3;
+        }
+
         var entry = await engine.CleanAsync(app, chosen, itself, installed);
         foreach (var item in entry.Items.Where(item => item.Error is not null))
             await output.WriteLineAsync($"Still there: {item.Path}\n    {item.Error}");
+        if (itself && !entry.AppRemoved)
+            await output.WriteLineAsync($"{app.Name} is still there.");
         await output.WriteLineAsync(entry.Items.Count(item => item.Error is null) is > 0 and var gone ? $"{Things(gone)} removed. To put back: OddUninstaller undo {entry.Id}" : "Nothing else was removed.");
         return entry.Items.Any(item => item.Error is not null) ? 1 : 0;
     }

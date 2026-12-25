@@ -36,6 +36,10 @@ public sealed record InstalledApp
     /// <summary>The folder of the app, or the .app, or the AppImage file.</summary>
     public string? Location { get; init; }
     public string? IconPath { get; init; }
+    /// <summary>Windows: the same folder without the links on the way to it, when that is another path.</summary>
+    public string? RealLocation { get; init; }
+    /// <summary>Windows: its uninstaller and its icon. Half of all programs only say with these where they are.</summary>
+    public IReadOnlyList<string> Places { get; init; } = [];
 
     /// <summary>What the system calls it: registry key name, package name, bundle or Flatpak id.</summary>
     public string? SystemName { get; init; }
@@ -96,7 +100,7 @@ public sealed record HistoryEntry
     public string? Version { get; init; }
     public AppSource Source { get; init; }
     public DateTime When { get; init; }
-    public bool AppRemoved { get; init; }
+    public bool AppRemoved { get; set; }
     public List<RemovedItem> Items { get; init; } = [];
 }
 

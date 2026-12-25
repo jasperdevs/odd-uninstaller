@@ -31,7 +31,11 @@ public sealed class SystemPaths
 
     public string LocalLowAppData => Kind == SystemKind.Windows && LocalAppData.Length > 0 ? Path.Combine(Path.GetDirectoryName(LocalAppData)!, "LocalLow") : "";
     public string StartMenu => Path.Combine(RoamingAppData, "Microsoft", "Windows", "Start Menu");
-    public string Desktop => Path.Combine(Home, "Desktop");
+    /// <summary>Where the person's own folders really are. They can be on another drive, in OneDrive, or have a name in another language.</summary>
+    public IReadOnlyList<string> Personal { get; init; } = [];
+    public string Desktop { get => _desktop ?? Path.Combine(Home, "Desktop"); init => _desktop = value; }
+    private readonly string? _desktop;
+    public string Public => CommonDesktop.Length > 0 ? Path.GetDirectoryName(CommonDesktop)! : "";
     public string Library => Path.Combine(Home, "Library");
     public string InRoot(string path) => Root == "/" ? path : Path.Combine(Root, path.TrimStart('/'));
 
@@ -41,6 +45,16 @@ public sealed class SystemPaths
 
     public StringComparison PathComparison => Kind == SystemKind.Linux ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
     public StringComparer PathComparer => Kind == SystemKind.Linux ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
+
+    [DllImport("shell32", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern int SHGetKnownFolderPath([MarshalAs(UnmanagedType.LPStruct)] Guid folder, uint flags, IntPtr token, out IntPtr path);
+
+    /// <summary>The only one of these folders that .NET does not know.</summary>
+    private static string Downloads()
+    {
+        try { return SHGetKnownFolderPath(new Guid("374de290-123f-4565-9164-39c4925e467b"), 0x4000, IntPtr.Zero, out var path) is var result && result >= 0 ? Marshal.PtrToStringUni(path) ?? "" : ""; }
+        catch (EntryPointNotFoundException) { return ""; }
+    }
 
     public static SystemPaths Real()
     {
@@ -63,7 +77,20 @@ public sealed class SystemPaths
                 WindowsFolder = Folder(Environment.SpecialFolder.Windows),
                 CommonStartMenu = Folder(Environment.SpecialFolder.CommonStartMenu),
                 CommonDesktop = Folder(Environment.SpecialFolder.CommonDesktopDirectory),
+                Desktop = Folder(Environment.SpecialFolder.DesktopDirectory) is { Length: > 0 } desktop ? desktop : Path.Combine(home, "Desktop"),
+                Personal = [Folder(Environment.SpecialFolder.DesktopDirectory), Folder(Environment.SpecialFolder.MyDocuments), Folder(Environment.SpecialFolder.MyPictures), Folder(Environment.SpecialFolder.MyMusic), Folder(Environment.SpecialFolder.MyVideos), Downloads()],
             };
+        }
+
+        // ~/.config/user-dirs.dirs has lines like XDG_DOCUMENTS_DIR="$HOME/Dokumente".
+        static IReadOnlyList<string> Named(string home)
+        {
+            try
+            {
+                string config = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME") is { Length: > 0 } set ? set : Path.Combine(home, ".config");
+                return [.. File.ReadLines(Path.Combine(config, "user-dirs.dirs")).Where(line => line.StartsWith("XDG_", StringComparison.Ordinal) && line.Contains('=')).Select(line => line[(line.IndexOf('=') + 1)..].Trim().Trim('"').Replace("$HOME", home)).Where(Path.IsPathFullyQualified)];
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return []; }
         }
 
         bool mac = OperatingSystem.IsMacOS();
@@ -71,6 +98,7 @@ public sealed class SystemPaths
         {
             Kind = mac ? SystemKind.Mac : SystemKind.Linux,
             Home = home,
+            Personal = mac ? [] : Named(home),
             Data = mac ? Path.Combine(home, "Library", "Application Support", "OddUninstaller")
                 : Path.Combine(Environment.GetEnvironmentVariable("XDG_DATA_HOME") is { Length: > 0 } data ? data : Path.Combine(home, ".local", "share"), "OddUninstaller"),
         };
@@ -173,7 +201,9 @@ public sealed class SystemCommands : ICommands
         }
         catch (OperationCanceledException)
         {
-            try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
+            try { process.Kill(entireProcessTree: true); }
+            // What runs as an administrator can't be ended from here.
+            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or AggregateException) { }
             stop.ThrowIfCancellationRequested();
             return new CommandResult(124, "", "It took too long.");
         }

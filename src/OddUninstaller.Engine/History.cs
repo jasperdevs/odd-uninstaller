@@ -19,14 +19,18 @@ public sealed class History(string folder)
         public override RegistryValue Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
         {
             var plain = JsonSerializer.Deserialize<Plain>(ref reader, options) ?? throw new JsonException();
-            return new RegistryValue(plain.Name, plain.Kind, plain.Kind switch
+            try
             {
-                RegistryKind.DWord => int.Parse(plain.Text!, System.Globalization.CultureInfo.InvariantCulture),
-                RegistryKind.QWord => long.Parse(plain.Text!, System.Globalization.CultureInfo.InvariantCulture),
-                RegistryKind.Binary or RegistryKind.None => Convert.FromBase64String(plain.Text ?? ""),
-                RegistryKind.MultiString => plain.Lines ?? [],
-                _ => plain.Text ?? "",
-            });
+                return new RegistryValue(plain.Name, plain.Kind, plain.Kind switch
+                {
+                    RegistryKind.DWord => int.Parse(plain.Text!, System.Globalization.CultureInfo.InvariantCulture),
+                    RegistryKind.QWord => long.Parse(plain.Text!, System.Globalization.CultureInfo.InvariantCulture),
+                    RegistryKind.Binary or RegistryKind.None => Convert.FromBase64String(plain.Text ?? ""),
+                    RegistryKind.MultiString => plain.Lines ?? [],
+                    _ => plain.Text ?? "",
+                });
+            }
+            catch (Exception ex) when (ex is FormatException or OverflowException or ArgumentNullException) { throw new JsonException("Not a value of the registry.", ex); }
         }
 
         public override void Write(Utf8JsonWriter writer, RegistryValue value, JsonSerializerOptions options) => JsonSerializer.Serialize(writer, new Plain(value.Name, value.Kind, value.Data switch
@@ -45,8 +49,9 @@ public sealed class History(string folder)
             if (file.EndsWith(".json", StringComparison.Ordinal))
                 try
                 {
-                    if (JsonSerializer.Deserialize<HistoryEntry>(File.ReadAllText(file), Json) is { } entry)
-                        all.Add(entry);
+                    // Somebody may have changed the file, or it is only half there.
+                    if (JsonSerializer.Deserialize<HistoryEntry>(File.ReadAllText(file), Json) is { Id: not null, AppName: not null } entry)
+                        all.Add(entry with { Items = [.. (entry.Items ?? []).Where(item => item?.Path is not null)] });
                 }
                 catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or NotSupportedException) { }
         return [.. all.OrderByDescending(entry => entry.When)];

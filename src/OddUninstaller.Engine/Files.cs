@@ -1,3 +1,6 @@
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
+
 namespace OddUninstaller.Engine;
 
 /// <summary>Looks at files and folders without ever going through a link.</summary>
@@ -42,6 +45,9 @@ public static class Files
             return path;
         return Path.Combine(Real(parent, 0), Path.GetFileName(path));
     }
+
+    /// <summary>The path with every link in it followed, the last part too.</summary>
+    public static string Real(string folder) => Real(Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)), 0);
 
     private static string Real(string folder, int depth)
     {
@@ -129,6 +135,32 @@ public static class Files
         {
             return null;
         }
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
+    private struct Information
+    {
+        public uint Attributes;
+        public long Made, Read, Written;
+        public uint Volume, SizeHigh, SizeLow, Links, IdHigh, IdLow;
+    }
+
+    [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern SafeFileHandle CreateFileW(string path, uint access, uint share, IntPtr security, uint how, uint flags, IntPtr template);
+    [DllImport("kernel32", SetLastError = true)]
+    private static extern bool GetFileInformationByHandle(SafeFileHandle file, out Information information);
+
+    /// <summary>
+    /// The number Windows gave a file or folder. It keeps it when it is moved on its drive, and no other one ever gets it.
+    /// Only Windows has a part with administrator rights that needs this.
+    /// </summary>
+    public static string? Identity(string path)
+    {
+        if (!OperatingSystem.IsWindows())
+            return "";
+        // To look at a folder, and at a link itself instead of where it leads.
+        using var file = CreateFileW(path, 0, 7, IntPtr.Zero, 3, 0x02000000 | 0x00200000, IntPtr.Zero);
+        return !file.IsInvalid && GetFileInformationByHandle(file, out var known) ? $"{known.Volume:x8}-{known.IdHigh:x8}{known.IdLow:x8}" : null;
     }
 
     /// <summary>Writes a file so that it is either the old one or the new one, never half of it.</summary>

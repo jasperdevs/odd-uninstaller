@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -9,7 +10,7 @@ namespace OddUninstaller.Engine;
 /// </summary>
 public static partial class Names
 {
-    [GeneratedRegex(@"\((x86|x64|arm64|64[- ]?bit|32[- ]?bit|user|machine|remove only|[a-z]{2}([-_][A-Za-z]{2})?|\d[\d.]*)[^)]*\)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\(\s*(?:(?:x86|x64|arm64|64[- ]?bit|32[- ]?bit|(?:current )?user|machine|remove only|[a-z]{2}(?:[-_][a-z]{2})?|v?\d[\d.]*)(?:[\s,]+|(?=\))))+\)", RegexOptions.IgnoreCase)]
     private static partial Regex Bracketed();
     [GeneratedRegex(@"(?<=\s|^)(v|ver\.?|version|release|build)?\s*\d+(\.\d+)+([-+.][\w.]+)?(?=\s|$)", RegexOptions.IgnoreCase)]
     private static partial Regex VersionNumber();
@@ -34,8 +35,12 @@ public static partial class Names
         if (string.IsNullOrWhiteSpace(name))
             return "";
         var key = new StringBuilder(name.Length);
-        foreach (char c in name.Normalize(NormalizationForm.FormKC))
-            if (char.IsLetterOrDigit(c) || c is '+' or '#')
+        // Windows allows names with half a letter in them, which can't be brought into one form.
+        try { name = name.Normalize(NormalizationForm.FormKC); }
+        catch (ArgumentException) { }
+        // In Hindi and others the vowels are marks on the letters, and without them different words are the same.
+        foreach (char c in name)
+            if (char.IsLetterOrDigit(c) || c is '+' or '#' || char.GetUnicodeCategory(c) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark)
                 key.Append(char.ToLowerInvariant(c));
         return key.ToString();
     }
@@ -58,9 +63,17 @@ public static partial class Names
         return b.Length > 0 && a.Length > b.Length && a.AsSpan(0, b.Length).SequenceEqual(b);
     }
 
+    /// <summary>Whether those words are somewhere in a longer name: "Firefox" is in "Firefox Developer Edition".</summary>
+    public static bool ContainsWords(string text, string words)
+    {
+        var a = Words(text);
+        var b = Words(words);
+        return b.Length > 0 && a.Length > b.Length && Enumerable.Range(0, a.Length - b.Length + 1).Any(i => a.AsSpan(i, b.Length).SequenceEqual(b));
+    }
+
     private static string[] Words(string text) => [.. WordPattern().Matches(text).Select(match => match.Value.ToLowerInvariant())];
 
-    [GeneratedRegex(@"[\p{L}\p{N}]+")]
+    [GeneratedRegex(@"[\p{L}\p{N}\p{M}]+")]
     private static partial Regex WordPattern();
 
     /// <summary>

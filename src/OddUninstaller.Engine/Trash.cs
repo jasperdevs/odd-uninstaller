@@ -11,6 +11,9 @@ public interface ITrash
 
     /// <summary>Puts it back where it was. Throws when something else is there by now.</summary>
     void Restore(string keptAt, string originalPath);
+
+    /// <summary>Whether something is in there, and not anywhere else on the computer.</summary>
+    bool Holds(string keptAt);
 }
 
 /// <summary>What the Trash of Linux and macOS have in common: moving something is only renaming it.</summary>
@@ -67,4 +70,5 @@ public sealed class FolderTrash(string folder) : ITrash
     }
 
     public void Restore(string keptAt, string originalPath) => Moving.PutBack(keptAt, originalPath);
+    public bool Holds(string keptAt) => Path.GetFullPath(keptAt).StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.Ordinal);
 }

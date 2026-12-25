@@ -55,6 +55,8 @@ public sealed class XdgTrash(SystemPaths paths) : ITrash
         throw new IOException("It could not be moved to the Trash. " + last?.Message, last);
     }
 
+    public bool Holds(string keptAt) => Path.GetFullPath(keptAt).Split(Path.DirectorySeparatorChar) is [.., var trash, "files", _] && (trash == "Trash" || trash.StartsWith(".Trash-", StringComparison.Ordinal));
+
     public void Restore(string keptAt, string originalPath)
     {
         Moving.PutBack(keptAt, originalPath);

@@ -146,6 +146,41 @@ public sealed class WindowsRegistry : IRegistry
         Write(open, value);
     }
 
+    public RegistryTree Export(string key)
+    {
+        var (hive, path) = Split(key);
+        using (hive)
+        {
+            try
+            {
+                using var open = hive.OpenSubKey(path) ?? throw new IOException("It is gone already.");
+                return Export(open, key);
+            }
+            catch (System.Security.SecurityException ex) { throw new UnauthorizedAccessException("A part of it can't be read, so there would be no whole backup.", ex); }
+        }
+    }
+
+    private static RegistryTree Export(RegistryKey open, string key)
+    {
+        var tree = new RegistryTree { Path = key };
+        foreach (var name in open.GetValueNames())
+        {
+            // Some kinds that only drivers use can't be written again as they were.
+            if (open.GetValueKind(name) == RegistryValueKind.Unknown)
+                throw new IOException("A part of it can't be kept, so there would be no whole backup.");
+            tree.Values.Add(Read(open, name) ?? throw new IOException("A part of it can't be read, so there would be no whole backup."));
+        }
+
+        foreach (var name in open.GetSubKeyNames())
+        {
+            using var child = open.OpenSubKey(name);
+            if (child is not null)
+                tree.Keys.Add(Export(child, key + "\\" + name));
+        }
+
+        return tree;
+    }
+
     public void Restore(RegistryTree tree)
     {
         using (var key = Create(tree.Path))

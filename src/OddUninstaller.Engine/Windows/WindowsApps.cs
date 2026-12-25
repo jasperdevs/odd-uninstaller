@@ -39,19 +39,36 @@ public sealed class WindowsApps(Computer computer, IStoreApps? store) : IAppSour
         return apps;
     }
 
-    private InstalledApp? Read(string key, string keyName, Dictionary<string, DateTime> used)
+    /// <summary>
+    /// What Windows does not show in its list either: parts of other programs, and what its maker hides. They are never
+    /// offered, but their folders are not the leftovers of another app.
+    /// </summary>
+    /// <param name="app">Its own parts are left out.</param>
+    public IReadOnlyList<InstalledApp> HiddenBeside(InstalledApp app)
+    {
+        var hidden = new List<InstalledApp>();
+        foreach (var root in Roots)
+            foreach (var name in _registry.SubKeys(root))
+            {
+                string key = root + "\\" + name;
+                if (key.Equals(app.RegistryKey, StringComparison.OrdinalIgnoreCase) || _registry.Text(key, "DisplayName")?.Trim() is not { Length: > 0 } called || !IsHidden(key, name, _registry.Text(key, "UninstallString"), _registry.Text(key, "QuietUninstallString")))
+                    continue;
+                if (Names.AppKey(called) == Names.AppKey(app.Name) || _registry.Text(key, "ParentDisplayName") is { } parent && Names.Same(parent, app.Name) || app.SystemName is not null && app.SystemName.Equals(_registry.Text(key, "ParentKeyName"), StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (Read(key, name, [], alsoHidden: true) is { } found)
+                    hidden.Add(found);
+            }
+
+        return hidden;
+    }
+
+    private InstalledApp? Read(string key, string keyName, Dictionary<string, DateTime> used, bool alsoHidden = false)
     {
         string? name = _registry.Text(key, "DisplayName")?.Trim();
         string? command = _registry.Text(key, "UninstallString"), quiet = _registry.Text(key, "QuietUninstallString");
-        // Parts of other programs, updates, and what its maker hides.
-        if (string.IsNullOrEmpty(name) || _registry.Number(key, "SystemComponent") == 1 || !string.IsNullOrEmpty(_registry.Text(key, "ParentKeyName")) || !string.IsNullOrEmpty(_registry.Text(key, "ParentDisplayName")))
+        if (string.IsNullOrEmpty(name) || !alsoHidden && IsHidden(key, keyName, command, quiet))
             return null;
-        if (_registry.Text(key, "ReleaseType") is { } release && (release.Contains("Update", StringComparison.OrdinalIgnoreCase) || release.Contains("Hotfix", StringComparison.OrdinalIgnoreCase)))
-            return null;
-        bool isMsi = _registry.Number(key, "WindowsInstaller") == 1;
-        string? code = isMsi || command?.Contains("msiexec", StringComparison.OrdinalIgnoreCase) == true ? UninstallCommand.FindProductCode(keyName) ?? UninstallCommand.FindProductCode(command) : null;
-        if (code is null && string.IsNullOrWhiteSpace(command) && string.IsNullOrWhiteSpace(quiet))
-            return null;
+        string? code = ProductCode(key, keyName, command);
 
         string? icon = _registry.Text(key, "DisplayIcon")?.Trim('"', ' ');
         string? location = Location(key, command, icon, name, _registry.Text(key, "Publisher"));
@@ -68,6 +85,8 @@ public sealed class WindowsApps(Computer computer, IStoreApps? store) : IAppSour
             InstalledOn = Date(_registry.Text(key, "InstallDate")) ?? _registry.LastWrite(key),
             LastUsed = location is null ? null : used.Where(one => computer.Protection.IsInside(one.Key, location)).Select(one => (DateTime?)one.Value).Max(),
             Location = location,
+            RealLocation = Behind(location),
+            Places = [.. new[] { UninstallCommand.Split(command, File.Exists)?.Program, icon is null ? null : IconFile(icon) }.OfType<string>().Where(Path.IsPathFullyQualified)],
             IconPath = icon,
             SystemName = keyName,
             RegistryKey = key,
@@ -78,6 +97,21 @@ public sealed class WindowsApps(Computer computer, IStoreApps? store) : IAppSour
             Programs = programs,
             ProtectedBecause = Protected(name, _registry.Text(key, "Publisher"), noRemove),
         };
+    }
+
+    private string? ProductCode(string key, string keyName, string? command) =>
+        _registry.Number(key, "WindowsInstaller") == 1 || command?.Contains("msiexec", StringComparison.OrdinalIgnoreCase) == true ? UninstallCommand.FindProductCode(keyName) ?? UninstallCommand.FindProductCode(command) : null;
+
+    /// <summary>Parts of other programs, updates, what its maker hides, and what nothing can remove.</summary>
+    private bool IsHidden(string key, string keyName, string? command, string? quiet) =>
+        _registry.Number(key, "SystemComponent") == 1 || !string.IsNullOrEmpty(_registry.Text(key, "ParentKeyName")) || !string.IsNullOrEmpty(_registry.Text(key, "ParentDisplayName"))
+        || _registry.Text(key, "ReleaseType") is { } release && (release.Contains("Update", StringComparison.OrdinalIgnoreCase) || release.Contains("Hotfix", StringComparison.OrdinalIgnoreCase))
+        || ProductCode(key, keyName, command) is null && string.IsNullOrWhiteSpace(command) && string.IsNullOrWhiteSpace(quiet);
+
+    private string? Behind(string? location)
+    {
+        try { return location is not null && Files.Real(location) is var real && !computer.Protection.IsSame(real, location) ? real : null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 
     private static string? Trimmed(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
@@ -107,21 +141,27 @@ public sealed class WindowsApps(Computer computer, IStoreApps? store) : IAppSour
         {
             if (file is null || !Path.IsPathFullyQualified(file) || Usable(Path.GetDirectoryName(file)) is not { } beside)
                 continue;
-            // The uninstaller is often in a folder of its own inside of the program's.
+            // The uninstaller is often in a folder of its own inside of the program's. The higher it goes, the more others
+            // are in it too, so there only the whole name counts: the Android folder is not Android Studio's.
             string? up = beside;
             for (int step = 0; step < 4 && up is not null; step++, up = Path.GetDirectoryName(up))
-                if (Usable(up) is not null && NameFits(Path.GetFileName(up), name, publisher))
+                if (Usable(up) is not null && (step == 0 ? NameFits(Path.GetFileName(up), name, publisher) : IsNamed(Path.GetFileName(up), name, publisher)))
                     return up;
         }
 
         return null;
     }
 
-    internal static bool NameFits(string folder, string app, string? publisher)
+    /// <summary>Whether a folder has the whole name of an app, with or without its publisher in front.</summary>
+    internal static bool IsNamed(string folder, string app, string? publisher)
     {
         string key = Names.AppKey(folder);
-        return key.Length > 1 && (key == Names.AppKey(app) || Names.BeginsWithWords(Names.WithoutVersion(app), folder) && !Names.IsSharedOrPublisher(folder, publisher));
+        return key.Length > 1 && (key == Names.AppKey(app) || Footprint.InsidePublisher(Names.WithoutVersion(app), publisher) is { } inside && key == Names.AppKey(inside));
     }
+
+    /// <summary>The same, or its name begins with that of the folder: "VLC media player" in "VLC".</summary>
+    internal static bool NameFits(string folder, string app, string? publisher) =>
+        IsNamed(folder, app, publisher) || Names.Key(folder).Length > 1 && Names.BeginsWithWords(Names.WithoutVersion(app), folder) && !Names.IsSharedOrPublisher(folder, publisher) && !Names.BeginsWithWords(publisher ?? "", folder);
 
     internal static string IconFile(string icon)
     {

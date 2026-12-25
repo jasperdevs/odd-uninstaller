@@ -55,7 +55,8 @@ public sealed class LeftoverFinder(Computer computer, Footprint footprint, IRead
         {
             if (!Files.Exists(path) || _protection.Refuse(path) is not null || _protection.RefuseBecauseOf(path, others) is not null)
                 return;
-            if (kind == LeftoverKind.Folder && confidence == Confidence.Sure && !Files.IsLink(path) && HasOwnFiles(path))
+            // What is inside of a .app came with it.
+            if (kind == LeftoverKind.Folder && confidence == Confidence.Sure && !Files.IsLink(path) && !(computer.Kind == SystemKind.Mac && path.EndsWith(".app", StringComparison.OrdinalIgnoreCase)) && HasOwnFiles(path))
                 (confidence, reason) = (Confidence.Likely, reason + " There may be files of yours in it.");
         }
 
@@ -77,6 +78,22 @@ public sealed class LeftoverFinder(Computer computer, Footprint footprint, IRead
 
     private string? ClaimedBy(string name) => others.FirstOrDefault(other => Footprint.Claims(other, name))?.Name;
 
+    /// <summary>Firefox, Firefox ESR and Firefox Developer Edition are three apps with one folder for their settings.</summary>
+    private bool HasSister => others.Any(other => Names.PublisherKey(other.Publisher) is { Length: > 0 } publisher && publisher == Names.PublisherKey(_app.Publisher)
+        && Names.ContainsWords(Names.WithoutVersion(other.Name), footprint.NameInsidePublisher ?? footprint.Names[0]));
+
+    /// <summary>Linux: the packages that are installed. Those without an entry in the menu are not in the list of apps.</summary>
+    private IReadOnlyList<string> _packages = [];
+
+    private static readonly string[] Passive = ["data", "common", "doc", "docs", "l10n", "i18n", "locale", "lang", "langpack", "help", "icons", "icon", "theme", "themes", "dev", "devel", "dbg", "debuginfo", "examples", "libs", "assets", "fonts"];
+
+    /// <summary>"deluged" and "deluge-web" could use the folder "deluge". "deluge-common" and "gimp-data" only wait to be used.</summary>
+    private string? PackageThatUses(string name)
+    {
+        string key = name.ToLowerInvariant();
+        return _packages.FirstOrDefault(package => package != _app.SystemName && (package == key || package == key + "d" || package.StartsWith(key + "-", StringComparison.Ordinal) && !Passive.Contains(package[(key.Length + 1)..].Split('-')[0])));
+    }
+
     private bool OthersOfPublisher => Names.PublisherKey(_app.Publisher) is { Length: > 0 } publisher && others.Any(other => Names.PublisherKey(other.Publisher) == publisher);
 
     /// <summary>How sure it is that something of this name is the app's, or null when it is not.</summary>
@@ -92,8 +109,10 @@ public sealed class LeftoverFinder(Computer computer, Footprint footprint, IRead
                 return (Confidence.Unsure, "It has the name of the app, but other apps could use that name too.");
             if (key == Names.PublisherKey(_app.Publisher) && OthersOfPublisher)
                 return (Confidence.Unsure, "It has the name of the app and of its publisher, who has other apps here.");
-            if (others.Any(other => Names.BeginsWithWords(Names.WithoutVersion(other.Name), footprint.Names[0])))
+            if (HasSister || others.Any(other => Names.BeginsWithWords(Names.WithoutVersion(other.Name), footprint.Names[0])))
                 return (Confidence.Likely, "It has the name of the app, but another app here is called almost the same.");
+            if (PackageThatUses(name) is not null)
+                return (Confidence.Likely, "It has the name of the app, but a package that is still here could use it too.");
             return (Confidence.Sure, "It has exactly the name of the app, and no other app here is called that.");
         }
 
@@ -103,6 +122,8 @@ public sealed class LeftoverFinder(Computer computer, Footprint footprint, IRead
         {
             if (!Names.IsDistinctive(name))
                 return (Confidence.Unsure, "It is called like a part of the app, but other apps could use that name too.");
+            if (PackageThatUses(name) is not null)
+                return (Confidence.Likely, "It has the name of the app, but a package that is still here could use it too.");
             // On Linux the package and the program are what settings are named after.
             return computer.Kind == SystemKind.Linux ? (Confidence.Sure, "It has the name of the app's package or program, and no other app here is called that.") : (Confidence.Likely, "It is called like a part of the app.");
         }
@@ -137,7 +158,7 @@ public sealed class LeftoverFinder(Computer computer, Footprint footprint, IRead
         if (others.Any(other => Names.PublisherKey(other.Publisher) == Names.PublisherKey(_app.Publisher) && Footprint.Of(other).NameInsidePublisher is { } theirs && Names.AppKey(theirs) == key))
             return null;
         if (footprint.Names.Any(one => Names.AppKey(one) == key) || footprint.NameInsidePublisher is { } short_ && Names.AppKey(short_) == key)
-            return (Confidence.Sure, "It has the name of the app, in the folder of its publisher.");
+            return HasSister ? (Confidence.Likely, "It has the name of the app, but another app here is called almost the same.") : (Confidence.Sure, "It has the name of the app, in the folder of its publisher.");
         return footprint.Aliases.Any(one => Names.AppKey(one) == key) ? (Confidence.Likely, "It is called like a part of the app, in the folder of its publisher.") : null;
     }
 
@@ -196,7 +217,18 @@ public sealed class LeftoverFinder(Computer computer, Footprint footprint, IRead
     {
         if (folder is null)
             return;
-        bool fits = _app.Source is AppSource.Scoop or AppSource.Portable || WindowsApps.NameFits(Path.GetFileName(folder), _app.Name, _app.Publisher) || footprint.Aliases.Any(alias => Names.Same(alias, Path.GetFileName(folder)) && Names.IsDistinctive(alias));
+        string name = Path.GetFileName(folder);
+        // Only the first word of its name is enough where installers make the folders. D:\Music is not the Music Collector's.
+        bool fits = WindowsApps.IsNamed(name, _app.Name, _app.Publisher) || footprint.Aliases.Any(alias => Names.Same(alias, name) && Names.IsDistinctive(alias))
+            || WindowsApps.NameFits(name, _app.Name, _app.Publisher) && ((string[])[_paths.ProgramFiles, _paths.ProgramFilesX86, _paths.LocalAppData, _paths.RoamingAppData, _paths.ProgramData]).Any(place => _protection.IsInside(folder, place));
+        // Nothing installed a portable one, so nobody says that the folder is its own. One of its programs has to.
+        if (_app.Source == AppSource.Portable)
+        {
+            var programs = Files.FilesIn(folder).Where(file => file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)).Select(file => Path.GetFileNameWithoutExtension(file)!).ToList();
+            fits = fits && Names.IsDistinctive(name) && programs.Any(program => Names.AppKey(program) == Names.AppKey(name) || Names.AppKey(program) == Names.AppKey(_app.Name));
+        }
+
+        fits |= _app.Source == AppSource.Scoop;
         _inFolder = fits ? Confidence.Sure : Confidence.Likely;
         Add(LeftoverKind.Folder, folder, _inFolder, fits ? "The app was installed in it." : "The app was installed in it, but the folder has another name.", admin);
     }
@@ -255,7 +287,8 @@ public sealed class LeftoverFinder(Computer computer, Footprint footprint, IRead
         foreach (var hive in (string[])["HKCU", "HKLM", "HKLM32"])
         {
             string current = hive + @"\Software\Microsoft\Windows\CurrentVersion\";
-            foreach (var name in registry.SubKeys(current + "App Paths"))
+            // Both sides of HKLM show the same App Paths.
+            foreach (var name in hive == "HKLM32" ? [] : registry.SubKeys(current + "App Paths"))
                 if (isInApp(registry.Text($@"{current}App Paths\{name}", "")?.Trim('"')))
                     Key($@"{current}App Paths\{name}", _inFolder, "It leads to a program from the folder of the app.");
             foreach (var run in (string[])["Run", "RunOnce"])
@@ -326,7 +359,7 @@ public sealed class LeftoverFinder(Computer computer, Footprint footprint, IRead
 
         foreach (var pattern in footprint.Known)
             foreach (var path in Expand(pattern))
-                if (!others.Any(other => other.SystemName is { Length: > 5 } theirs && Path.GetFileName(path).Contains(theirs, StringComparison.OrdinalIgnoreCase)) && (Rated(Path.GetFileName(path)) is not null || pattern.IndexOf('*') < 0))
+                if (ClaimedBy(Path.GetFileName(path)) is null && !others.Any(other => other.SystemName is { Length: > 5 } theirs && Path.GetFileName(path).Contains(theirs, StringComparison.OrdinalIgnoreCase)) && (Rated(Path.GetFileName(path)) is not null || pattern.IndexOf('*') < 0))
                     Add(Directory.Exists(path) ? LeftoverKind.Folder : LeftoverKind.File, path, Confidence.Sure, "Homebrew lists it as left behind by this app.", admin: _protection.IsInside(path, shared));
 
         if (id is { Length: > 3 } && id.Contains('.') && !others.Any(other => string.Equals(other.SystemName, id, StringComparison.OrdinalIgnoreCase)))
@@ -436,13 +469,14 @@ public sealed class LeftoverFinder(Computer computer, Footprint footprint, IRead
                 // "rc" is removed with its settings still there.
                 var state = await computer.Commands.RunAsync("dpkg-query", ["-W", "-f", "${db:Status-Status}", _app.SystemName!], stop).ConfigureAwait(false);
                 if (state.Output.Trim() == "config-files")
-                    Add(LeftoverKind.PackageSettings, _app.SystemName!, Confidence.Sure, "The package manager kept the settings of the app for the whole computer.", admin: true, detail: "apt");
+                    Add(LeftoverKind.PackageSettings, _app.SystemName!, Confidence.Likely, "The package manager kept the settings of the app for the whole computer. It deletes them for good, so they can't be put back.", admin: true, detail: "apt");
                 break;
         }
 
         // Flatpak and Snap keep everything of an app in one place.
         if (_app.Source is AppSource.Flatpak or AppSource.Snap)
             return;
+        _packages = await new LinuxApps(computer).PackageNamesAsync(stop).ConfigureAwait(false);
         Shelf(_paths.ConfigHome, publishers: false);
         Shelf(_paths.DataHome, publishers: false);
         Shelf(_paths.CacheHome, publishers: false);

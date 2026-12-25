@@ -48,6 +48,10 @@ public sealed class Protection
         string home = paths.Home;
         Keep(home);
         KeepAll([.. ((string[])["Documents", "Pictures", "Music", "Videos", "Movies", "Downloads", "Desktop", ".ssh", ".gnupg", "OneDrive", "Dropbox", "Google Drive", "iCloudDrive"]).Select(name => Path.Combine(home, name))]);
+        // A folder that is turned off is the home folder itself, and that one is kept already.
+        KeepAll([.. paths.Personal.Where(folder => folder.Length > 0 && Path.GetPathRoot(folder) != folder && !IsSame(folder, home) && !IsInside(home, folder))]);
+        if (paths.Public.Length > 0)
+            KeepAll([.. ((string[])["Documents", "Pictures", "Music", "Videos", "Downloads", "Desktop"]).Select(name => Path.Combine(paths.Public, name))]);
         switch (paths.Kind)
         {
             case SystemKind.Windows:
@@ -136,10 +140,11 @@ public sealed class Protection
         if (Path.GetDirectoryName(Clean(_paths.Home)) is { } people && Path.GetFileName(people) is "Users" or "home" && Path.GetDirectoryName(Clean(_paths.Home)) is { } everyone && IsInside(path, everyone) && !IsSame(path, _paths.Home) && !IsInside(path, _paths.Home)
             && !(Path.GetRelativePath(everyone, path).Split('/', '\\') is [ "Public" or "Shared", _, ..]))
             return "It belongs to somebody else.";
+        // A shortcut on the desktop is the app's, not the person's. The desktop can be inside of OneDrive.
+        bool onDesktop = _paths.Kind == SystemKind.Windows && path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) && Path.GetDirectoryName(path) is { } beside && (IsSame(beside, _paths.Desktop) || IsSame(beside, _paths.CommonDesktop));
         foreach (var kept in _keepWithContents)
         {
-            // A shortcut on the desktop is the app's, not the person's.
-            if (IsInside(path, kept) && _paths.Kind == SystemKind.Windows && IsSame(kept, _paths.Desktop) && IsSame(Path.GetDirectoryName(path)!, kept) && path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+            if (onDesktop && IsInside(path, kept))
                 continue;
             // An AppImage is one file, and most people have it where they downloaded it.
             if (IsInside(path, kept) && _paths.Kind == SystemKind.Linux && path.EndsWith(".AppImage", StringComparison.OrdinalIgnoreCase) && !Directory.Exists(path) && IsInside(path, _paths.Home))
@@ -176,8 +181,14 @@ public sealed class Protection
     public string? RefuseBecauseOf(string path, IEnumerable<InstalledApp> others)
     {
         foreach (var other in others)
-            if (other.Location is { Length: > 0 } place && (IsSame(place, path) || IsInside(place, path) || IsInside(path, place)))
+        {
+            foreach (var place in new[] { other.Location, other.RealLocation })
+                if (place is { Length: > 0 } && (IsSame(place, path) || IsInside(place, path) || IsInside(path, place)))
+                    return $"{other.Name} is in it.";
+            if (other.Places.Any(file => IsInside(file, path) && Files.Exists(file)))
                 return $"{other.Name} is in it.";
+        }
+
         return null;
     }
 

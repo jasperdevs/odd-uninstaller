@@ -26,21 +26,15 @@ public sealed record Footprint
     private static List<string> NamesOf(InstalledApp app) => [Engine.Names.WithoutVersion(app.Name)];
 
     /// <summary>"Google Chrome" of Google is "Chrome" inside of a folder called Google.</summary>
-    public string? NameInsidePublisher
-    {
-        get
-        {
-            string publisher = Engine.Names.PublisherKey(App.Publisher), name = Names[0];
-            int space = name.IndexOf(' ');
-            while (space > 0)
-            {
-                if (Engine.Names.Key(name[..space]) == publisher)
-                    return name[(space + 1)..].Trim();
-                space = name.IndexOf(' ', space + 1);
-            }
+    public string? NameInsidePublisher => InsidePublisher(Names[0], App.Publisher);
 
-            return null;
-        }
+    internal static string? InsidePublisher(string name, string? of)
+    {
+        string publisher = Engine.Names.PublisherKey(of);
+        for (int space = name.IndexOf(' '); space > 0; space = name.IndexOf(' ', space + 1))
+            if (Engine.Names.Key(name[..space]) == publisher)
+                return name[(space + 1)..].Trim();
+        return null;
     }
 
     internal static List<string> AliasesOf(InstalledApp app)

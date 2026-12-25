@@ -48,5 +48,7 @@ public sealed class MacTrash(SystemPaths paths) : ITrash
         }
     }
 
+    public bool Holds(string keptAt) => Path.GetFullPath(keptAt).Split(Path.DirectorySeparatorChar) is var parts && (parts.Contains(".Trash") || parts.Contains(".Trashes"));
+
     public void Restore(string keptAt, string originalPath) => Moving.PutBack(keptAt, originalPath);
 }

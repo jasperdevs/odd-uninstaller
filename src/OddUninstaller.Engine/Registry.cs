@@ -5,6 +5,9 @@ public enum RegistryKind { String, ExpandString, DWord, QWord, Binary, MultiStri
 /// <summary>One value of a registry key, kept exactly so that a backup puts back what was there.</summary>
 public sealed record RegistryValue(string Name, RegistryKind Kind, object Data)
 {
+    /// <summary>The same content, whatever it is called.</summary>
+    public bool IsSame(RegistryValue other) => Kind == other.Kind && Text == other.Text;
+
     public string Text => Data switch
     {
         string text => text,
@@ -38,6 +41,8 @@ public interface IRegistry
     void DeleteKey(string key);
     void DeleteValue(string key, string name);
     void Restore(RegistryTree tree);
+    /// <summary>The key with all its values and the keys under it. Throws when any part of it can't be kept.</summary>
+    RegistryTree Export(string key);
     void SetValue(string key, RegistryValue value);
 }
 
@@ -58,15 +63,6 @@ public static class RegistryExtensions
         string text when long.TryParse(text, out var parsed) => parsed,
         _ => null,
     };
-
-    /// <summary>The key with all its values and the keys under it.</summary>
-    public static RegistryTree Export(this IRegistry registry, string key)
-    {
-        var tree = new RegistryTree { Path = key, Values = [.. registry.Values(key)] };
-        foreach (var child in registry.SubKeys(key))
-            tree.Keys.Add(registry.Export(key + "\\" + child));
-        return tree;
-    }
 }
 
 /// <summary>A registry that is only in memory: for tests, and on systems that have none.</summary>
@@ -121,6 +117,8 @@ public sealed class MemoryRegistry : IRegistry
         if (_keys.TryGetValue(key, out var values))
             values.Remove(name);
     }
+
+    public RegistryTree Export(string key) => KeyExists(key) ? new RegistryTree { Path = key, Values = [.. Values(key)], Keys = [.. SubKeys(key).Select(child => Export(key + "\\" + child))] } : throw new IOException("It is gone already.");
 
     public void SetValue(string key, RegistryValue value)
     {

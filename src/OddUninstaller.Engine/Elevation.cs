@@ -124,8 +124,12 @@ public sealed class MacElevation(Computer computer) : IElevation
         {
             if (item.Kind == LeftoverKind.StartupEntry && !job.Restore.Contains(item))
                 script.Append("/bin/launchctl bootout system ").Append(Quote(from)).Append(" >/dev/null 2>&1\n");
+            // What macOS starts with all rights is only put back when it still belongs to the administrator: anybody can
+            // put another file into the Trash.
+            if (job.Restore.Contains(item) && Path.GetFileName(Path.GetDirectoryName(to)) is "LaunchDaemons" or "LaunchAgents" or "PrivilegedHelperTools")
+                script.Append("[ -O ").Append(Quote(from)).Append(" ] && ");
             // -n: never over something that is there. The trailing test keeps mv from moving it into a folder of that name.
-            script.Append("[ -e ").Append(Quote(to)).Append(" ] || /bin/mv -n ").Append(Quote(from)).Append(' ').Append(Quote(to)).Append('\n');
+            script.Append("[ ! -e ").Append(Quote(to)).Append(" ] && /bin/mv -n ").Append(Quote(from)).Append(' ').Append(Quote(to)).Append('\n');
         }
 
         if (moves.Count > 0)

@@ -41,10 +41,13 @@ public class LinuxTests
         Assert.True((await system.Engine.RemoveAsync(app, false)).Removed);
         var found = await system.Engine.FindLeftoversAsync(await system.Engine.RememberAsync(app), apps);
         var sure = found.Where(one => one.Confidence == Confidence.Sure).ToList();
-        Assert.Equal([LeftoverKind.Folder, LeftoverKind.Folder, LeftoverKind.StartupEntry, LeftoverKind.PackageSettings], sure.Select(one => one.Kind));
-        Assert.Equal("inkwell-theme", Path.GetFileName(Assert.Single(found.Except(sure)).Path));
-        var entry = await system.Engine.CleanAsync(app, sure, true, apps);
+        Assert.Equal([LeftoverKind.Folder, LeftoverKind.Folder, LeftoverKind.StartupEntry], sure.Select(one => one.Kind));
+        // The settings for the whole computer are deleted for good, so somebody has to choose them.
+        var settings = found.Single(one => one.Kind == LeftoverKind.PackageSettings);
+        Assert.Equal("inkwell-theme", Path.GetFileName(Assert.Single(found.Except(sure), one => one != settings).Path));
+        var entry = await system.Engine.CleanAsync(app, [.. sure, settings], true, apps);
         Assert.All(entry.Items, item => Assert.Null(item.Error));
+        Assert.Equal(["inkwell"], entry.Items.Where(item => !UninstallEngine.CanUndo(item)).Select(item => item.Path));
         Assert.Contains("admin apt-get purge -y -- inkwell", system.Commands.Ran);
         Assert.True(Directory.Exists(system.At("home/me/.config/inkwell-theme")));
     }
