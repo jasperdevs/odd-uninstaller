@@ -12,7 +12,7 @@ internal static class Updates
 {
     public const string Website = "https://jasperdevs.github.io/odd-uninstaller/";
     public const string Repository = "https://github.com/jasperdevs/odd-uninstaller";
-    public const string Issues = Repository + "/issues/new/choose";
+    public const string Discord = "https://discord.gg/SbqR2C2wBC";
 
     /// <summary>The files of the newest release, as plain downloads: GitHub's API only answers 60 times an hour.</summary>
     private static string Latest => Environment.GetEnvironmentVariable("ODDUNINSTALLER_UPDATES") is { Length: > 0 } test ? test : Repository + "/releases/latest/download";

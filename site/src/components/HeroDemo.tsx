@@ -41,7 +41,7 @@ export default function HeroDemo({ children }: { children: ReactNode }) {
     <section className="desktop">
       <div className="desktop-scene">
         <Swept />
-        <div className="desktop-text on-blue">{children}</div>
+        <div className="desktop-text on-color">{children}</div>
         <div className="desktop-screen">
           <div className="demo-looks" role="group" aria-label={t("demo.label")}>
             {systems.map((name) => <button key={name} type="button" aria-pressed={name === system} onClick={() => { setSystem(name); setNow(playing ? 0 : now); }}>{systemIcons[name]}{name}</button>)}

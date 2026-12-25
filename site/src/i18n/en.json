@@ -2,7 +2,7 @@
   "meta.title": "OddUninstaller - a free uninstaller for Windows, Mac, and Linux",
   "meta.desc": "Remove apps and what they leave behind. See why each leftover belongs to the app, and put leftovers back if you like. Free and open source, for Windows, Mac, and Linux.",
   "home.tagline": "Remove apps, and what they leave behind",
-  "home.desc": "It tells you why each leftover belongs to the app, and you can put it all back. Free and open source.",
+  "home.desc": "It tells you why each leftover belongs to the app, and you can put them back. Free and open source.",
   "nav.skip": "Skip to content",
   "nav.home": "OddUninstaller home",
   "nav.primary": "Primary navigation",
@@ -122,6 +122,9 @@
   "q.10.a": "OddUninstaller tells you and asks if it should close it first.",
   "q.11.q": "How do I update OddUninstaller?",
   "q.11.a": "It tells you when there is a new version, and installs it when you say so.",
+  "q.12.q": "Where do I get help?",
+  "q.12.a": "Ask in the [Discord]. It is one server for all apps. Report bugs on GitHub.",
+  "dl.discord": "Join the Discord",
   "dl.intro": "For Windows, Mac, and Linux.",
   "dl.soon": "The first version is almost there",
   "dl.soon.d": "We are still testing it on all three systems. An app that deletes things should be ready before you get it. It will be on this page.",
@@ -167,5 +170,6 @@
   "pv.changes.t": "Changes",
   "pv.changes.1": "If this changes, the date at the top changes too.",
   "pv.contact.t": "Questions",
-  "pv.contact.1": "Ask on [GitHub]. The source code is there too."
+  "pv.contact.1": "Ask on [GitHub]. The source code is there too.",
+  "pv.contact.2": "Or ask in the [Discord]. It is one server for all apps."
 }

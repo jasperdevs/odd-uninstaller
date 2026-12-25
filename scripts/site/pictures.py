@@ -61,8 +61,8 @@ PICTURES = {
     "commands": terminal(1040),
 }
 THREE = window("windows-dark-1-apps", 1010, "left:70px;top:70px") + window("linux-dark-1-apps", 1010, "right:70px;top:70px") + window("mac-dark-1-apps", 1100, "left:650px;top:290px")
-BANNER = f"""<svg viewBox="16 16 480 480" style="position:absolute;left:-90px;bottom:-190px;width:560px;rotate:14deg" fill="#1b44d2"><path fill-rule="evenodd" d="{LOGO}"/></svg>
-<svg viewBox="16 16 480 480" style="position:absolute;right:-120px;top:-170px;width:560px;rotate:-14deg" fill="#1b44d2"><path fill-rule="evenodd" d="{LOGO}"/></svg>"""
+BANNER = f"""<svg viewBox="16 16 480 480" style="position:absolute;left:-90px;bottom:-190px;width:560px;rotate:14deg" fill="#5a6473"><path fill-rule="evenodd" d="{LOGO}"/></svg>
+<svg viewBox="16 16 480 480" style="position:absolute;right:-120px;top:-170px;width:560px;rotate:-14deg" fill="#5a6473"><path fill-rule="evenodd" d="{LOGO}"/></svg>"""
 SOCIAL = f"""<div style="display:grid;justify-items:center;gap:26px;color:#fff;text-align:center;font:600 40px Onest,'Segoe UI',sans-serif">
 {NAME.replace("<svg ", '<svg width="940" ', 1)}
 A free uninstaller for Windows, Mac, and Linux</div>"""
@@ -78,7 +78,7 @@ body {{ margin: 0; height: 100vh; display: grid; place-items: center; overflow: 
 .terminal {{ background: #14171a; color: #f1f3f5; font: 19px/1.55 "Cascadia Mono", Consolas, monospace; }}
 .terminal b {{ display: block; padding: 12px 20px; background: #24282d; font: 600 16px "Segoe UI", sans-serif; }}
 .terminal pre {{ margin: 0; padding: 22px 26px 30px; font: inherit; white-space: pre-wrap; }}
-.terminal i {{ color: #a2abb5; font-style: normal; }} .terminal u {{ color: #8ea6ff; text-decoration: none; }}
+.terminal i {{ color: #a2abb5; font-style: normal; }} .terminal u {{ color: #a9b2be; text-decoration: none; }}
 """
 
 

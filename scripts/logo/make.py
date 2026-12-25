@@ -1,7 +1,7 @@
 """
 Draws the logo and writes every picture of it. Needs Pillow and numpy.
 
-One white shape on OddSnap's blue tile, in the language of its logo: chunky tapered rays with rounded ends, and one hole.
+One white shape on OddSnap's tile in slate, in the language of its logo: chunky tapered rays with rounded ends, and one hole.
 OddSnap's burst, whose lower half is a bin: the rays at the sides are its lid, and the hole is the app in it.
 """
 import math
@@ -12,7 +12,7 @@ import tempfile
 import logo  # a copy of https://github.com/jasperdevs/odd-suite/blob/main/design/logo/logo.py
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-TILE = "#0B2FB8"
+TILE = "#4b5563"
 
 
 def rounded(points):
@@ -46,7 +46,7 @@ def main():
                    f'<path transform="translate(35.8 35.8) scale(0.86)" fill="#fff" fill-rule="evenodd" d="{LOGO}"/></svg>\n', encoding="utf-8", newline="\n")
     site = ROOT / "site/public/assets/site"
     with tempfile.TemporaryDirectory() as folder:
-        logo.build(str(svg), folder, "OddUninstaller")
+        logo.build(str(svg), folder, "OddUninstaller", TILE)
         made = pathlib.Path(folder)
         for file, to in {
             "odduninstaller-square.png": ROOT / "assets",
@@ -57,8 +57,8 @@ def main():
             **{f"site/{name}": site for name in ("favicon.ico", "favicon.svg", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png", "burst.svg")},
         }.items():
             shutil.copy(made / file, to)
-        # In light windows the app shows it in blue, not in black.
-        logo.glyph(logo.Logo(str(svg)), 256, 256, logo.BLUE, 0).save(ROOT / "src/OddUninstaller/Assets/odduninstaller_on_light.png", optimize=True)
+        # In light windows the app shows it in its color, not in black.
+        logo.glyph(logo.Logo(str(svg)), 256, 256, logo.rgb(TILE), 0).save(ROOT / "src/OddUninstaller/Assets/odduninstaller_on_light.png", optimize=True)
     print(LOGO)
 
 

@@ -109,13 +109,13 @@ public partial class MainWindow
             _updateLine.Text = LocalizationService.Format("Version {0}", Updates.Version);
         AboutList.Children.Add(Parts.Card(this, "\uE895", _newer is null ? "OddUninstaller" : Parts.T("There is a newer version"), null, button, _updateLine));
 
-        AboutList.Children.Add(WindowParts.Heading("Links"));
-        AboutList.Children.Add(Link("\uE774", "Website", Updates.Website));
-        AboutList.Children.Add(Link("\uE943", "Source code", Updates.Repository));
-        AboutList.Children.Add(Link("\uE8D7", "License: GNU General Public License, version 3", Updates.Repository + "/blob/main/LICENSE"));
         AboutList.Children.Add(WindowParts.Heading("Help"));
-        AboutList.Children.Add(Link("\uEBE8", "Report a problem", Updates.Issues));
         AboutList.Children.Add(Parts.Card(this, "\uE838", Parts.T("Data folder"), ShortPath(AppPaths.Data), WindowParts.Answer("Open", OpenDataFolder)));
+        AboutList.Children.Add(WindowParts.Heading("Links"));
+        AboutList.Children.Add(Link("\uE943", "GitHub", Updates.Repository, "The source code. Report a bug here."));
+        AboutList.Children.Add(Link("\uE8BD", "Discord", Updates.Discord, "Ask a question or talk to others."));
+        AboutList.Children.Add(Link("\uE774", "Website", Updates.Website));
+        AboutList.Children.Add(Link("\uE8D7", "License: GNU General Public License, version 3", Updates.Repository + "/blob/main/LICENSE"));
         // The end of the page, as in the other apps of the family.
         var end = new StackPanel { Margin = new Thickness(0, 32, 0, 8), HorizontalAlignment = System.Windows.HorizontalAlignment.Center, Children = { new System.Windows.Controls.Image { Source = Parts.Logo, Width = 48, Height = 48, Margin = new Thickness(0, 0, 0, 8) } } };
         foreach (var line in new[] { Parts.Text("OddUninstaller " + Updates.Version), Parts.Text(Parts.T("Free and open source uninstaller"), Sizes.SmallText, quiet: true) })
@@ -127,7 +127,7 @@ public partial class MainWindow
         AboutList.Children.Add(end);
     }
 
-    private Border Link(string glyph, string title, string address) => Parts.Card(this, glyph == "\uE774" ? "\uE8A7" : glyph, Parts.T(title), address.Replace("https://", "").TrimEnd('/'), WindowParts.Answer("Open", () => OpenLink(address)));
+    private Border Link(string glyph, string title, string address, string? about = null) => Parts.Card(this, glyph == "\uE774" ? "\uE8A7" : glyph, Parts.T(title), about is not null ? Parts.T(about) : address.Replace("https://", "").TrimEnd('/'), WindowParts.Answer("Open", () => OpenLink(address)));
 
     private static void OpenLink(string address)
     {

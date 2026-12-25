@@ -1,5 +1,5 @@
 import { PageHeader } from "../components/Page";
-import { repo } from "../components/Layout";
+import { discord, repo } from "../components/Layout";
 import { language, linked, t, type Key } from "../i18n";
 
 const updatedAt = new Date(2026, 11, 25);
@@ -15,6 +15,7 @@ const sections: [Key, Key[]][] = [
 
 export default function Privacy() {
   const [beforeLink, link, afterLink] = linked("pv.contact.1");
+  const [beforeDiscord, discordLink, afterDiscord] = linked("pv.contact.2");
   return (
     <div className="wrap prose">
       <PageHeader pattern="privacy" title={t("foot.privacy")}>{t("pv.intro")}</PageHeader>
@@ -28,6 +29,7 @@ export default function Privacy() {
       <section>
         <h2>{t("pv.contact.t")}</h2>
         <p>{beforeLink}<a href={`${repo}/issues`} target="_blank" rel="noopener noreferrer">{link}</a>{afterLink}</p>
+        <p>{beforeDiscord}<a href={discord} target="_blank" rel="noopener noreferrer">{discordLink}</a>{afterDiscord}</p>
       </section>
     </div>
   );

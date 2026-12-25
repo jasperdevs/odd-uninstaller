@@ -80,7 +80,7 @@ function structured() {
         image: `${site}assets/site/icon-512.png`, screenshot: ["apps", "leftovers", "history"].map((name) => `${site}assets/site/${name}.webp`),
         featureList: features.map(([name]) => name), sameAs: [repo], author: { "@type": "Person", name: "jasperdevs", url: "https://github.com/jasperdevs" },
       },
-      { "@type": "FAQPage", "@id": `${site}#questions`, inLanguage: "en", mainEntity: questions.map(([name, text]) => ({ "@type": "Question", name, acceptedAnswer: { "@type": "Answer", text } })) },
+      { "@type": "FAQPage", "@id": `${site}#questions`, inLanguage: "en", mainEntity: questions.map(([name, text]) => ({ "@type": "Question", name, acceptedAnswer: { "@type": "Answer", text: text.replace(/[[\]]/g, "") } })) },
     ],
   };
 }

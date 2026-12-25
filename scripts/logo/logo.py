@@ -1,9 +1,13 @@
 """Draws, checks and builds the logos of the Odd family. Needs Python 3.10+, Pillow and numpy.
 
-    python logo.py draw  shape.json logo.svg         a logo from a list of corners (see oddsnap.json)
-    python logo.py check logo.svg                    holds a logo (svg or square png) against the rules in ../logo.md
-    python logo.py build logo.svg folder --name OddZip   every file an app and its website need
-    python logo.py compare a.svg b.svg ... out.png   several logos next to each other at 256, 32 and 16 px
+    python logo.py draw  shape.json logo.svg --name OddZip   a logo from a list of corners (see oddsnap.json)
+    python logo.py color old.svg new.svg --name OddZip       the same logo on the tile of that app
+    python logo.py check logo.svg --name OddZip              holds a logo (svg or square png) against the rules in ../logo.md
+    python logo.py build logo.svg folder --name OddZip       every file an app and its website need
+    python logo.py compare a.svg b.svg ... out.png           several logos next to each other at 256, 32 and 16 px
+
+The name decides the color. Without one, "check" looks the tile's color up in the table and says whose it is.
+An app that is not in the table yet takes --color "#5f7a0a" as well.
 
 All sizes are in pixels of a tile of 1024 x 1024. "check" ends with exit code 1 when a rule is broken.
 """
@@ -12,7 +16,20 @@ import xml.etree.ElementTree as ET
 import numpy as np
 from PIL import Image, ImageDraw
 
-BLUE, WHITE = (0x0B, 0x2F, 0xB8), (255, 255, 255)
+# The tile of every app, and the shade for large shapes on it. ../build.py writes this from ../tokens.json.
+COLORS = {
+    "OddSnap": ("#0b2fb8", "#1b44d2"),
+    "OddConverter": ("#d9480f", "#d54407"),
+    "OddPDFs": ("#c2141b", "#d6302e"),
+    "OddClipboard": ("#0a7d45", "#1e874f"),
+    "OddZip": ("#b87900", "#a26a06"),
+    "OddUninstaller": ("#4b5563", "#5a6473"),
+    "OddVoice": ("#6d28c9", "#7c3ddc"),
+    "OddExplorer": ("#067a94", "#18819c"),
+    "OddDownloader": ("#c81e78", "#d63084"),
+    "OddSuite": ("#15161a", "#272930"),
+}
+WHITE = (255, 255, 255)
 TILE, TILE_RADIUS = 1024, 232
 MAC_TILE, MAC_RADIUS = 824, 187          # Apple's grid: the same tile, smaller, in the middle of 1024
 OUTER, INNER, HOLE = 21, 31, 24          # the three corner radii
@@ -49,10 +66,21 @@ def shape_path(shape):
     return path
 
 
-def logo_svg(path, tile=True, color="#fff", size=TILE):
-    ground = f'<rect width="{TILE}" height="{TILE}" rx="{TILE_RADIUS}" fill="#0b2fb8"/>' if tile else ""
+def color_of(name, color=None):
+    """The color of an app as #rrggbb, or None without a name."""
+    if color:
+        if not rgb(color): sys.exit(f"{color} is not a color like #0b2fb8")
+        return hexa(rgb(color))
+    if not name: return None
+    known = {n.lower(): c for n, (c, _) in COLORS.items()}
+    if name.lower() not in known: sys.exit(f"{name} has no color yet. Known: {', '.join(COLORS)}. For a new app add --color.")
+    return known[name.lower()]
+
+
+def logo_svg(path, color, size=TILE):
+    ground = f'<rect width="{TILE}" height="{TILE}" rx="{TILE_RADIUS}" fill="{color}"/>'
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {TILE} {TILE}" width="{size}" height="{size}">{ground}'
-            f'<path fill="{color}" fill-rule="evenodd" d="{path}"/></svg>\n')
+            f'<path fill="#fff" fill-rule="evenodd" d="{path}"/></svg>\n')
 
 
 # ---------------------------------------------------------------- reading
@@ -143,9 +171,13 @@ class Logo:
     """The white shape as closed lines on a 1024 tile, or the pixels of a png."""
 
     def __init__(self, file):
-        self.lines, self.colors, self.problems, self.pixels = [], set(), [], None
+        self.lines, self.colors, self.problems, self.pixels, self.ground = [], set(), [], None, None
         if file.lower().endswith(".svg"): self.read_svg(file)
-        else: self.pixels = Image.open(file).convert("RGBA")
+        else:
+            self.pixels = Image.open(file).convert("RGBA")
+            p = np.asarray(self.pixels).reshape(-1, 4)
+            found, count = np.unique(p[(p[:, 3] == 255) & (p[:, :3].min(1) < 200)][:, :3], axis=0, return_counts=True)
+            self.ground = tuple(int(v) for v in found[count.argmax()]) if len(found) else (0, 0, 0)
 
     def read_svg(self, file):
         root = ET.parse(file).getroot()
@@ -163,12 +195,13 @@ class Logo:
                 if (node.get(bad) or style.get(bad) or "none") != "none": self.problems.append(f'<{tag}> has {bad}: a logo is only filled shapes')
             if tag not in ("svg", "g"):
                 self.colors.add(fill)
-                if tag == "rect" and rgb(fill) == BLUE:
+                if tag == "rect" and self.ground is None and not self.lines and rgb(fill) not in (None, WHITE):
+                    self.ground = rgb(fill)
                     self.radius = float(node.get("rx", 0)) * m[0, 0]
                     size = [float(node.get(k, 0)) for k in ("width", "height")]
                     if abs(size[0] * m[0, 0] - TILE) > 1 or abs(size[1] * m[1, 1] - TILE) > 1: self.problems.append("the tile does not fill the picture")
                 elif tag == "path":
-                    if rgb(fill) == BLUE and not self.lines and self.radius is None: self.radius = self.path_radius(node.get("d"), m)
+                    if self.ground is None and not self.lines and rgb(fill) not in (None, WHITE): self.ground, self.radius = rgb(fill), self.path_radius(node.get("d"), m)
                     elif rgb(fill) == WHITE:
                         self.lines += [[tuple((m @ [x, y, 1])[:2]) for x, y in line] for line in flatten(node.get("d"))]
                     else: self.problems.append(f"a path in {fill}: cut the hole out of the white shape (fill-rule evenodd) instead of painting over it")
@@ -185,7 +218,7 @@ class Logo:
         """How much of every pixel is white, 0 to 1. scale is around the middle, move is in pixels of the result."""
         if self.pixels is not None:
             p = np.asarray(self.pixels.resize((size, size), Image.LANCZOS)).astype(float)
-            return np.clip((p[..., 0] - BLUE[0]) / (255 - BLUE[0]), 0, 1) * (p[..., 3] / 255)
+            return toward_white(p[..., :3], self.ground) * (p[..., 3] / 255)
         k = size / TILE * oversample
         half = size * oversample / 2
         total = np.zeros((size * oversample,) * 2, bool)
@@ -202,6 +235,16 @@ def rgb(text):
     if text == "white": return WHITE
     if len(text) == 3: text = "".join(c * 2 for c in text)
     return tuple(int(text[i:i + 2], 16) for i in (0, 2, 4)) if re.fullmatch("[0-9a-f]{6}", text) else None
+
+
+def hexa(color):
+    return "#" + "".join(f"{v:02x}" for v in color)
+
+
+def toward_white(pixels, ground):
+    """How far every pixel is on the way from the ground to white, 0 to 1."""
+    way = np.array(WHITE) - np.array(ground, float)
+    return np.clip(((pixels - np.array(ground)) @ way) / (way @ way), 0, 1)
 
 
 # ---------------------------------------------------------------- checking
@@ -258,7 +301,7 @@ def measure(logo):
     ys, xs = np.nonzero(white)
     left, right, top, bottom = xs.min(), TILE - 1 - xs.max(), ys.min(), TILE - 1 - ys.max()
     small = logo.mask(256) > 0.5
-    # Blue that is closed in by white.
+    # Ground that is closed in by white.
     flood = Image.fromarray((np.pad(small, 1) * 255).astype("uint8")).copy()
     ImageDraw.floodfill(flood, (0, 0), 128)
     inside = (np.asarray(flood) == 0)[1:-1, 1:-1]
@@ -266,26 +309,30 @@ def measure(logo):
     rays = parts((lambda m: m & ~opened(m, 17))(small | inside))
     # Raster corners always lose a pixel or two, so only pieces of some size are sharp corners.
     sharp_out = [p for p in parts(white & ~opened(white, 13)) if p[0] > 14]
-    blue = ~white
-    sharp_in = [p for p in parts(blue & ~opened(np.pad(blue, 60, constant_values=True), 9)[60:-60, 60:-60]) if p[0] > 10]
+    ground = ~white
+    sharp_in = [p for p in parts(ground & ~opened(np.pad(ground, 60, constant_values=True), 9)[60:-60, 60:-60]) if p[0] > 10]
     return dict(margins=(int(left), int(right), int(top), int(bottom)), size=(int(xs.max() - xs.min() + 1), int(ys.max() - ys.min() + 1)),
                 share=float(white.mean()), middle=(float(xs.mean()), float(ys.mean())), parts=parts(small), holes=holes,
                 rays=[p for p in rays if p[0] > 90], sharp_out=sharp_out, sharp_in=sharp_in, thin=widest_gap(small, (16, 14, 12, 10, 8, 6, 4)) * 4)
 
 
-def check(file, say=print):
-    """Prints what is right and wrong. Returns whether no rule is broken."""
+def check(file, color=None, say=print):
+    """Prints what is right and wrong. Without a color the tile may have that of any app. Returns whether no rule is broken."""
     logo = Logo(file)
     broken = []
+    has = hexa(logo.ground) if logo.ground else None
+    owner = next((n for n, (c, _) in COLORS.items() if c == has), None)
 
     def rule(good, text, strict=True):
         say(f"  {'ok  ' if good else 'FAIL' if strict else 'look'}  {text}")
         if strict and not good: broken.append(text)
 
     say(file)
+    if color: rule(has == color, f"the tile is {has}" + ("" if has == color else f", must be {color}: logo.py color changes it"))
+    else: rule(owner, f"the tile is {has}, " + (f"the color of {owner}" if owner else "which no app has. Say which app it is with --name"))
     if logo.pixels is None:
-        others = sorted(c for c in logo.colors if rgb(c) not in (BLUE, WHITE))
-        rule(not others, "only #0b2fb8 and white" + (f", but found {', '.join(others)}" if others else ""))
+        others = sorted(str(c) for c in logo.colors if rgb(c) not in (logo.ground, WHITE))
+        rule(not others, "only the color of the tile and white" + (f", but found {', '.join(others)}" if others else ""))
         for p in logo.problems: rule(False, p)
         rule(logo.radius is not None and abs(logo.radius - TILE_RADIUS) <= 6, f"tile: corner radius {logo.radius and round(logo.radius)}, must be {TILE_RADIUS} (22.66 %)")
         if not logo.lines: sys.exit("  FAIL  no white path found")
@@ -295,18 +342,18 @@ def check(file, say=print):
         p = np.asarray(logo.pixels).astype(int).reshape(-1, 4)
         solid = p[p[:, 3] == 255][:, :3]
         # Pixels on an edge are a mix of the two colors: they have to lie on the line between them.
-        t = np.clip((solid[:, 0] - 11) / 244, 0, 1)[:, None]
-        off = np.abs(solid - (np.array(BLUE) + t * (np.array(WHITE) - BLUE))).max(1)
-        rule((off > 12).mean() < 0.005, f"only #0b2fb8 and white: {(off > 12).mean():.2%} of the pixels are another color")
-        exact = (solid == BLUE).all(1).mean()
-        rule(exact > 0.5, f"the blue is exactly #0b2fb8: {exact:.0%} of the picture")
+        t = toward_white(solid, logo.ground)[:, None]
+        off = np.abs(solid - (np.array(logo.ground) + t * (np.array(WHITE) - logo.ground))).max(1)
+        rule((off > 12).mean() < 0.005, f"only the color of the tile and white: {(off > 12).mean():.2%} of the pixels are another color")
+        exact = (solid == logo.ground).all(1).mean()
+        rule(exact > 0.5, f"one flat color: {exact:.0%} of the picture is exactly {has}")
         opaque = np.asarray(logo.pixels)[..., 3] > 127
         r = math.sqrt(max(0, 1 - opaque.mean()) / (4 - math.pi)) * TILE
         rule(abs(r - TILE_RADIUS) <= 8, f"tile: corner radius {r:.0f}, must be {TILE_RADIUS} (22.66 %)")
     m = measure(logo)
     l, r, t, b = m["margins"]
     rule(len(m["parts"]) == 1, f"one white shape: {len(m['parts'])}")
-    rule(len(m["holes"]) >= 1, f"a blue hole: {len(m['holes'])}")
+    rule(len(m["holes"]) >= 1, f"a hole: {len(m['holes'])}")
     rule(min(l, r) >= 92 and min(t, b) >= 92, f"margins at least 92: left {l}, right {r}, top {t}, bottom {b}")
     rule(m["size"][0] >= 700 or m["size"][1] >= 700, f"large enough: {m['size'][0]} x {m['size'][1]}, one side at least 700")
     rule(0.22 <= m["share"] <= 0.38, f"weight: {m['share']:.0%} of the tile is white, 22 to 38 % (OddSnap 29 %)")
@@ -364,7 +411,8 @@ def tile(logo, size, mac=False, full=False):
     white = fitted(logo, size) if not mac else logo.mask(size, (MAC_TILE / TILE,) * 2, oversample=4 if size > 128 else 8)
     alpha = np.ones((size, size)) if full else corners(size, side, side * TILE_RADIUS / TILE)
     out = np.zeros((size, size, 4))
-    out[..., :3] = np.array(BLUE) + white[..., None] * (np.array(WHITE) - BLUE)
+    ground = np.array(logo.ground or (0, 0, 0))
+    out[..., :3] = ground + white[..., None] * (np.array(WHITE) - ground)
     out[..., 3] = alpha * 255
     return Image.fromarray(out.round().astype("uint8"))
 
@@ -406,23 +454,24 @@ def path_of(logo):
     return "".join("M" + "L".join(f"{x:.1f} {y:.1f}" for x, y in line) + "Z" for line in logo.lines)
 
 
-def build(file, folder, name):
+def build(file, folder, name, color):
     logo, low = Logo(file), name.lower()
     if logo.pixels is not None: sys.exit("build needs the svg")
-    if not check(file): sys.exit("Fix what is broken first.")
+    if not check(file, color): sys.exit("Fix what is broken first.")
+    lighter = next((l for c, l in COLORS.values() if c == color), hexa(round(v + (255 - v) * 0.1) for v in rgb(color)))
     path = path_of(logo)
     ys, xs = np.nonzero(logo.mask() > 0.5)
     x0, x1, y0, y1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
     bare = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{x0} {y0} {x1 - x0} {y1 - y0}"><path fill="currentColor" fill-rule="evenodd" d="{path}"/></svg>\n'
     files = {
-        f"{low}-square.svg": logo_svg(path), f"{low}-square.png": png(tile(logo, 1024)),
+        f"{low}-square.svg": logo_svg(path, color), f"{low}-square.png": png(tile(logo, 1024)),
         f"app/{low}.ico": ico([tile(logo, s) for s in ICO_SIZES]), f"app/{low}.icns": icns(logo),
         **{f"app/linux/{s}x{s}/{low}.png": png(tile(logo, s)) for s in (16, 24, 32, 48, 64, 128, 256, 512)},
-        f"app/linux/scalable/{low}.svg": logo_svg(path), f"app/linux/symbolic/{low}-symbolic.svg": bare.replace("currentColor", "#000"),
+        f"app/linux/scalable/{low}.svg": logo_svg(path, color), f"app/linux/symbolic/{low}-symbolic.svg": bare.replace("currentColor", "#000"),
         f"app/{low}_on_dark.png": png(glyph(logo, 256, 256, WHITE, 0)), f"app/{low}_on_light.png": png(glyph(logo, 256, 256, (0, 0, 0), 0)),
         **{f"app/tray/{shade}-{s}.png": png(glyph(logo, s, s, color, 0)) for s in (16, 20, 24, 32, 48) for shade, color in (("white", WHITE), ("black", (0, 0, 0)))},
         "app/mac/menuTemplate.png": png(glyph(logo, 22, 18, (0, 0, 0), 1)), "app/mac/menuTemplate@2x.png": png(glyph(logo, 44, 36, (0, 0, 0), 2)),
-        "site/logo.svg": bare.replace("currentColor", "#fff"), "site/burst.svg": bare.replace("currentColor", "#1b44d2"), "site/favicon.svg": logo_svg(path),
+        "site/logo.svg": bare.replace("currentColor", "#fff"), "site/burst.svg": bare.replace("currentColor", lighter), "site/favicon.svg": logo_svg(path, color),
         "site/favicon.ico": ico([tile(logo, s) for s in (16, 32, 48)]), "site/icon-192.png": png(tile(logo, 192)), "site/icon-512.png": png(tile(logo, 512)),
         "site/icon-maskable-512.png": png(tile(logo, 512, full=True)), "site/apple-touch-icon.png": png(tile(logo, 180, full=True)),
         "logo-path.txt": path + "\n",
@@ -451,15 +500,22 @@ if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="do", required=True)
-    a = sub.add_parser("draw"); a.add_argument("shape"); a.add_argument("out")
-    a = sub.add_parser("check"); a.add_argument("logos", nargs="+")
-    a = sub.add_parser("build"); a.add_argument("logo"); a.add_argument("folder"); a.add_argument("--name", required=True)
-    a = sub.add_parser("compare"); a.add_argument("files", nargs="+")
+    for do, args in dict(draw=("shape", "out"), color=("logo", "out"), check=(), build=("logo", "folder"), compare=()).items():
+        a = sub.add_parser(do)
+        for name in args: a.add_argument(name)
+        if do in ("check", "compare"): a.add_argument("files", nargs="+")
+        if do != "compare": a.add_argument("--name", required=do == "build"); a.add_argument("--color")
     o = p.parse_args()
-    if o.do == "draw":
-        with open(o.shape, encoding="utf-8") as f: path = shape_path(json.load(f))
-        with open(o.out, "w", encoding="utf-8", newline="\n") as f: f.write(logo_svg(path))
-        sys.exit(0 if check(o.out) else 1)
-    if o.do == "check": sys.exit(0 if all([check(f) for f in o.logos]) else 1)
-    if o.do == "build": build(o.logo, o.folder, o.name)
+    color = color_of(o.name, o.color) if o.do != "compare" else None
+    if o.do in ("draw", "color"):
+        if not color: sys.exit("Say which app it is with --name, or give --color.")
+        if o.do == "draw":
+            with open(o.shape, encoding="utf-8") as f: made = logo_svg(shape_path(json.load(f)), color)
+        else:
+            old, ground = open(o.logo, encoding="utf-8").read(), Logo(o.logo).ground
+            made = re.sub(r"#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b", lambda m: color if rgb(m[0]) == ground else m[0], old)
+        with open(o.out, "w", encoding="utf-8", newline="\n") as f: f.write(made)
+        sys.exit(0 if check(o.out, color) else 1)
+    if o.do == "check": sys.exit(0 if all([check(f, color) for f in o.files]) else 1)
+    if o.do == "build": build(o.logo, o.folder, o.name, color)
     if o.do == "compare": compare(o.files[:-1], o.files[-1])

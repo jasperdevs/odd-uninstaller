@@ -130,6 +130,10 @@ dotnet test src/OddUninstaller.Tests
 
 All three come from the same code, and the windows share their look with [OddSnap](https://github.com/jasperdevs/odd-snap). [ARCHITECTURE.md](docs-internal/ARCHITECTURE.md) explains how that works.
 
+## Help
+
+Ask in the [Discord](https://discord.gg/SbqR2C2wBC). It is one server for all apps. A bug goes to the [Issues](https://github.com/jasperdevs/odd-uninstaller/issues/new/choose), so that it doesn't get lost.
+
 ## Contributing
 
 Pull requests are welcome. For a larger change, please open an issue first. Donations help keep OddUninstaller free.

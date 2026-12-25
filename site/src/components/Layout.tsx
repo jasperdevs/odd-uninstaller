@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
-import { GitHubIcon } from "./Icons";
+import { DiscordIcon, GitHubIcon } from "./Icons";
 import Logo, { Name } from "./Logo";
 import { usePlayback } from "./Playback";
 import { t, type Key } from "../i18n";
 
 const titles: Record<string, Key> = { "/downloads": "nav.downloads", "/blog": "nav.blog", "/donate": "nav.donate", "/privacy": "foot.privacy" };
 export const repo = "https://github.com/jasperdevs/odd-uninstaller";
+/** One server for all apps of the family. */
+export const discord = "https://discord.gg/SbqR2C2wBC";
 
 function Brand() {
   return (
@@ -39,13 +41,14 @@ export default function Layout() {
     <>
       <button type="button" className="skip" onClick={() => main.current?.focus()}>{t("nav.skip")}</button>
 
-      {/* The home page starts with blue that goes all the way up. */}
+      {/* The home page starts with color that goes all the way up. */}
       <header className={`nav ${pathname === "/" ? "over" : ""} ${scrolled ? "scrolled" : ""}`}>
         <div className="wrap">
           <Brand />
           <nav aria-label={t("nav.primary")}>
             <NavLink to="/downloads/">{t("nav.downloads")}</NavLink>
             <NavLink to="/donate/">{t("nav.donate")}</NavLink>
+            <a href={discord} target="_blank" rel="noopener noreferrer" className="wide-only" aria-label="Discord" title="Discord"><DiscordIcon /></a>
             <a href={repo} target="_blank" rel="noopener noreferrer" aria-label="GitHub"><GitHubIcon /></a>
           </nav>
         </div>
@@ -64,6 +67,7 @@ export default function Layout() {
           <div>
             <a href="https://getoddsnap.com/">OddSnap</a>
             <a href={repo} target="_blank" rel="noopener noreferrer">GitHub</a>
+            <a href={discord} target="_blank" rel="noopener noreferrer">Discord</a>
             <Link to="/blog/">{t("nav.blog")}</Link>
             <a href={`${repo}/releases`} target="_blank" rel="noopener noreferrer">{t("foot.changelog")}</a>
             <Link to="/privacy/">{t("foot.privacy")}</Link>

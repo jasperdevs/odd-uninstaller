@@ -11,10 +11,16 @@ import { BigLogo, FactPicture, OddOneOut, QuestionTiles, Swept, SweptLine } from
 import StickerPile from "../components/StickerPile";
 import { featureText, highlights } from "../data/features";
 import { here, isForThisProcessor, isProgram, systemOf } from "../data/systems";
-import { start, t } from "../i18n";
+import { discord } from "../components/Layout";
+import { linked, start, t } from "../i18n";
 
 const facts = [1, 2, 3, 4, 5, 6] as const;
-const questions = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] as const;
+const questions = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const;
+
+function Help() {
+  const [before, link, after] = linked("q.12.a");
+  return <>{before}<a href={discord} target="_blank" rel="noopener noreferrer">{link}</a>{after}</>;
+}
 
 function GetButtons({ href, ready }: { href: string; ready: boolean }) {
   return (
@@ -137,13 +143,13 @@ export default function Home() {
           {questions.map((n) => (
             <details key={n} onToggle={(e) => { const { open } = e.currentTarget; setQuestion((now) => (open ? n : now === n ? 0 : now)); }}>
               <summary>{t(`q.${n}.q`)}</summary>
-              <p>{t(`q.${n}.a`)}</p>
+              <p>{n === 12 ? <Help /> : t(`q.${n}.a`)}</p>
             </details>
           ))}
         </div>
       </section>
 
-      <section className="last on-blue">
+      <section className="last on-color">
         <Swept />
         <StickerPile />
         <div>

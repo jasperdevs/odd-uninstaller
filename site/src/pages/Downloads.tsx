@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { PageHeader } from "../components/Page";
-import { GitHubIcon, systemIcons } from "../components/Icons";
-import { repo } from "../components/Layout";
+import { DiscordIcon, GitHubIcon, systemIcons } from "../components/Icons";
+import { discord, repo } from "../components/Layout";
 import ReleaseCard, { hints } from "../components/ReleaseCard";
 import { isProgram, systems } from "../data/systems";
 import { useReleases } from "../hooks/useReleases";
@@ -21,7 +21,7 @@ function Soon() {
           <p className="quiet">{t(hints[system][0])}</p>
         </section>
       ))}
-      <p><a href={repo} target="_blank" rel="noopener noreferrer" className="button"><GitHubIcon />{t("dl.watch")}</a></p>
+      <p><a href={repo} target="_blank" rel="noopener noreferrer" className="button"><GitHubIcon />{t("dl.watch")}</a> <a href={discord} target="_blank" rel="noopener noreferrer" className="button"><DiscordIcon />{t("dl.discord")}</a></p>
     </article>
   );
 }
