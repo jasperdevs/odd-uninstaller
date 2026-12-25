@@ -1,6 +1,7 @@
 {
   "1 app": "1 app",
   "1 app selected": "1 app selected",
+  "1 item": "1 item",
   "1 leftover": "1 leftover",
   "1 leftover is gone.": "1 leftover is gone.",
   "A part of it can't be kept, so there would be no whole backup.": "A part of it can't be kept, so there would be no whole backup.",
@@ -304,12 +305,12 @@
   "There is something else in its place now.": "There is something else in its place now.",
   "These apps stay": "These apps stay",
   "These are still there": "These are still there",
-  "These belong to apps that are gone. What is certain is already selected.": "These belong to apps that are gone. What is certain is already selected.",
   "These go too, because they need it:": "These go too, because they need it:",
   "These seem to belong to apps that are gone. Nothing is certain, so nothing is selected.": "These seem to belong to apps that are gone. Nothing is certain, so nothing is selected.",
   "These stay:": "These stay:",
   "They are still installed": "They are still installed",
   "This copy can't remove Store apps.": "This copy can't remove Store apps.",
+  "This is left of apps that are gone. What is certain is already selected. Look at the rest first.": "This is left of apps that are gone. What is certain is already selected. Look at the rest first.",
   "This is not an app": "This is not an app",
   "This is the newest one.": "This is the newest one.",
   "This is what belongs to it. Nothing is selected, because it isn't certain that the folder is only the app's.": "This is what belongs to it. Nothing is selected, because it isn't certain that the folder is only the app's.",
@@ -376,8 +377,10 @@
   "{0} is open": "{0} is open",
   "{0} is removed": "{0} is removed",
   "{0} is still being removed": "{0} is still being removed",
+  "{0} items": "{0} items",
   "{0} leftovers": "{0} leftovers",
   "{0} leftovers are gone.": "{0} leftovers are gone.",
   "{0} of {1} selected": "{0} of {1} selected",
-  "{0} stays": "{0} stays"
+  "{0} stays": "{0} stays",
+  "{0}, {1} so far": "{0}, {1} so far"
 }

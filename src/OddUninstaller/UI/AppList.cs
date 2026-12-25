@@ -381,7 +381,8 @@ internal sealed class AppList : Grid
                 return;
             string? day = Parts.Day(app.InstalledOn, _list.Now);
             string? first = _list.Sort switch { SortBy.Installed => day, SortBy.Size when !_fits.Size => _size.Text, SortBy.LastUsed when !_fits.Used => _used.Text, _ => null };
-            string?[] parts = [first, app.Publisher, app.Version, _fits.Date && _list.Sort != SortBy.Installed ? day : null];
+            // "cmake" beside the apps of a Mac needs a word about what it is.
+            string?[] parts = [first, app.Publisher ?? (app.Source == AppSource.BrewFormula ? Parts.One(app.Source) : null), app.Version, _fits.Date && _list.Sort != SortBy.Installed ? day : null];
             _about.Text = app.ProtectedBecause is { } reason ? Parts.T(reason) : string.Join("  ·  ", parts.Where(part => !string.IsNullOrEmpty(part)));
         }
 

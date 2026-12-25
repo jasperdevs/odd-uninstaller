@@ -83,7 +83,9 @@ public partial class MainWindow
         var stop = (_measuring = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token)).Token;
         var waiting = new Queue<InstalledApp>(_apps.Where(app => app.SizeBytes is null && app.Location is not null));
         var shown = System.Diagnostics.Stopwatch.StartNew();
-        bool isNew = false;
+        bool any = _sizesMissing = waiting.Count > 0;
+        if (any)
+            ShowApps(toTop: false);
 
         async Task WorkAsync()
         {
@@ -93,20 +95,24 @@ public partial class MainWindow
                     continue;
                 _measured[app.Id] = size;
                 _apps = [.. _apps.Select(one => one.Id == app.Id ? one with { SizeBytes = size } : one)];
-                isNew = true;
                 // Not after each of them, or a list sorted by size would never stand still.
                 if (shown.Elapsed < TimeSpan.FromSeconds(1.5))
                     continue;
                 shown.Restart();
-                isNew = false;
                 ShowApps(toTop: false);
             }
         }
 
         await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => WorkAsync()));
-        if (isNew)
+        if (stop.IsCancellationRequested)
+            return;
+        _sizesMissing = false;
+        if (any)
             ShowApps(toTop: false);
     }
+
+    /// <summary>While some are still being measured, the sum is not all of it.</summary>
+    private bool _sizesMissing;
 
     private void FillSources()
     {
@@ -149,7 +155,7 @@ public partial class MainWindow
         _list.Show(picked, toTop);
         long size = picked.Sum(app => app.SizeBytes ?? 0);
         string count = picked.Count == 1 ? Parts.T("1 app") : LocalizationService.Format("{0} apps", picked.Count);
-        SummaryText.Text = size > 0 ? $"{count}, {Parts.Size(size)}" : count;
+        SummaryText.Text = size == 0 ? count : _sizesMissing ? LocalizationService.Format("{0}, {1} so far", count, Parts.Size(size)) : $"{count}, {Parts.Size(size)}";
         if (picked.Count > 0)
             EmptyPanel.Visibility = Visibility.Collapsed;
         else if (_apps.Count == 0)

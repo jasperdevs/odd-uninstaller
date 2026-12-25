@@ -400,7 +400,7 @@ public partial class MainWindow
         }
 
         bool certain = done.Any(item => UninstallEngine.Ticked(item.App, item.Force, item.Leftovers).Any());
-        var parts = new List<UIElement> { Lead(gone ? certain ? "These belong to apps that are gone. What is certain is already selected." : "These seem to belong to apps that are gone. Nothing is certain, so nothing is selected." : itself ? unsure ? "This is what belongs to it. Nothing is selected, because it isn't certain that the folder is only the app's." : "This is what belongs to it. What is certain is already selected." : certain ? "It is removed. This is what it left behind, and what is certain is already selected." : "It is removed. This may be left of it. Nothing is certain, so nothing is selected.") };
+        var parts = new List<UIElement> { Lead(gone ? certain ? "This is left of apps that are gone. What is certain is already selected. Look at the rest first." : "These seem to belong to apps that are gone. Nothing is certain, so nothing is selected." : itself ? unsure ? "This is what belongs to it. Nothing is selected, because it isn't certain that the folder is only the app's." : "This is what belongs to it. What is certain is already selected." : certain ? "It is removed. This is what it left behind, and what is certain is already selected." : "It is removed. This may be left of it. Nothing is certain, so nothing is selected.") };
         foreach (var item in done.Where(item => item.Leftovers.Count > 0))
         {
             var boxes = ticks[item] = [];
