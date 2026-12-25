@@ -103,7 +103,9 @@ internal static class Demo
             Directory.SetCreationTime(system.At($"Applications/{app.Name}.app"), Now.AddDays(-app.InstalledDaysAgo));
         }
 
-        system.Commands.Answer("mdls -name kMDItemLastUsedDate -raw", string.Join('\0', Apps.OrderBy(app => app.Name, StringComparer.Ordinal).Select(app => app.UsedDaysAgo is { } days ? Now.AddDays(-days).ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + " +0000" : "(null)")));
+        // In the order it was asked, which is that of the folder and another one on every system.
+        system.Commands.Answering = (command, arguments) => command != "mdls" ? null : string.Join('\0', arguments.Skip(3).Select(path =>
+            Apps.FirstOrDefault(app => app.Name == Path.GetFileNameWithoutExtension(path))?.UsedDaysAgo is { } days ? Now.AddDays(-days).ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + " +0000" : "(null)"));
         const string library = "home/me/Library/";
         Large(system, library + "Application Support/Inkwell/library.db", 38);
         Large(system, library + "Caches/com.inkwelllabs.inkwell/Cache.db", 214);

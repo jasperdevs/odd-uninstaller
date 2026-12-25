@@ -1,18 +1,22 @@
 name: Pictures
 
-# Takes the pictures of the website on real Macs. scripts/site/pictures.py puts them on their ground.
+# Takes the pictures of the website on a real Mac, and one on Linux. scripts/site/pictures.py puts them on their ground.
 on:
   workflow_dispatch:
+    inputs:
+      ground:
+        description: What lies behind the windows of the Mac
+        default: 26272B
 
 permissions:
   contents: read
 
 jobs:
-  mac:
+  take:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-26]
+        os: [macos-26, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     env:
@@ -27,7 +31,15 @@ jobs:
         with:
           dotnet-version: 9.0.x
       - run: rustup toolchain install "$RUST" --profile minimal && rustup default "$RUST"
-      - run: bash scripts/site/mac.sh photos
+      - if: runner.os == 'macOS'
+        run: bash scripts/site/mac.sh photos
+        env:
+          GROUND: ${{ inputs.ground }}
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq xvfb openbox xcompmgr imagemagick dbus-x11 libglib2.0-bin gsettings-desktop-schemas dconf-gsettings-backend fonts-cantarell
+          xvfb-run -a -s '-screen 0 2400x1800x24' dbus-run-session -- bash scripts/site/linux.sh photos
       - uses: actions/upload-artifact@v5
         if: always()
         with:

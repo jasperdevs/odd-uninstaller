@@ -142,6 +142,15 @@ public class WindowTests
         finally {
             TerminalCommand.Pretend = false; window.Close(); }
 
+        // For the picture of all three systems.
+        window = Open(system, kind, dark, width: 857);
+        try
+        {
+            Until(() => window.Apps.All(app => app.SizeBytes is not null));
+            Take(window, look, dark, "20-three");
+        }
+        finally { window.Close(); }
+
         window = Open(system, kind, dark, width: 520, height: 560);
         try
         {
@@ -156,7 +165,7 @@ public class WindowTests
     [Fact]
     public void ABrokenUninstallerCanBeLeftOut() => AppThread.Run(() =>
     {
-        var (look, kind, dark) = AppThread.Looks.First();
+        var (look, kind, dark) = AppThread.Looks.First(one => one.Dark);
         if (kind != SystemKind.Windows)
             return;
         using var system = Demo.Create(kind);

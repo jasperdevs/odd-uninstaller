@@ -97,6 +97,8 @@ internal sealed class FakeCommands : ICommands
     public List<string> Ran { get; } = [];
     public HashSet<string> Installed { get; } = new(StringComparer.Ordinal);
     public Action<string>? Running { get; set; }
+    /// <summary>For an answer that depends on what is asked for. Nothing means that it doesn't know.</summary>
+    public Func<string, IReadOnlyList<string>, string?>? Answering { get; set; }
 
     public void Answer(string line, string output, int code = 0, string error = "")
     {
@@ -112,6 +114,8 @@ internal sealed class FakeCommands : ICommands
         lock (Ran)
             Ran.Add(line);
         Running?.Invoke(line);
+        if (Answering?.Invoke(command, arguments) is { } made)
+            return Task.FromResult(new CommandResult(0, made, ""));
         return Task.FromResult(Answers.TryGetValue(line, out var known) ? known : Answers.Where(one => line.StartsWith(one.Key, StringComparison.Ordinal)).OrderByDescending(one => one.Key.Length).Select(one => one.Value).FirstOrDefault() ?? new CommandResult(1, "", "not answered"));
     }
 }

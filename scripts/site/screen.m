@@ -1,5 +1,6 @@
-// For mac.sh, on a Mac that nobody uses. It gives that Mac a screen with fine pixels, as those of GitHub have none, and lies
-// behind all windows in one dark grey, so that no glass has a color. It goes on until it is stopped.
+// For mac.sh, on a Mac that nobody uses. "screen terminal <file> <script>" writes a profile of Terminal that starts a script,
+// and "screen window <app>" says the number of the front window of an app. "screen ground <color>" gives that Mac a screen with fine pixels, as those of GitHub have none, and lies
+// behind all windows in one dark grey, so that no glass has a color. That goes on until it is stopped.
 //
 // What makes the screen is not in Apple's documents. If a macOS does not have it any more, the pictures are only less sharp.
 #import <AppKit/AppKit.h>
@@ -55,9 +56,27 @@ static void makeScreen(void) {
     printf("placed: %d\n", CGCompleteDisplayConfiguration(change, kCGConfigureForSession));
 }
 
-int main(void) {
+static NSData *packed(id what) { return [NSKeyedArchiver archivedDataWithRootObject:what requiringSecureCoding:NO error:nil]; }
+
+int main(int count, char **words) {
     @autoreleasepool {
         setbuf(stdout, NULL);
+        if (count == 4 && !strcmp(words[1], "terminal")) {
+            NSDictionary *profile = @{
+                @"name": @"Pictures", @"type": @"Window Settings", @"ProfileCurrentVersion": @2.07, @"CommandString": @(words[3]), @"RunCommandAsShell": @YES,
+                @"columnCount": @84, @"rowCount": @25, @"Font": packed([NSFont monospacedSystemFontOfSize:13 weight:NSFontWeightRegular]), @"FontAntialias": @YES,
+                @"BackgroundColor": packed([NSColor colorWithSRGBRed:0.118 green:0.118 blue:0.122 alpha:1]), @"TextColor": packed([NSColor colorWithWhite:0.93 alpha:1]), @"TextBoldColor": packed(NSColor.whiteColor),
+                @"ShowActiveProcessInTitle": @NO, @"ShowCommandKeyInTitle": @NO, @"ShowDimensionsInTitle": @NO, @"ShowShellCommandInTitle": @NO, @"ShowTTYNameInTitle": @NO, @"ShowWindowSettingsNameInTitle": @NO,
+            };
+            return ![[NSPropertyListSerialization dataWithPropertyList:profile format:NSPropertyListXMLFormat_v1_0 options:0 error:nil] writeToFile:@(words[2]) atomically:YES];
+        }
+        if (count == 3 && !strcmp(words[1], "window")) {
+            NSArray *all = CFBridgingRelease(CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID));
+            for (NSDictionary *one in all)
+                if ([one[@"kCGWindowOwnerName"] isEqual:@(words[2])] && [one[@"kCGWindowBounds"][@"Height"] intValue] > 100) return printf("%d\n", [one[@"kCGWindowNumber"] intValue]) < 0;
+            return 1;
+        }
+        unsigned color = count == 3 ? (unsigned)strtoul(words[2], NULL, 16) : 0x26272B;
         [NSApplication sharedApplication].activationPolicy = NSApplicationActivationPolicyAccessory;
         makeScreen();
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
@@ -65,7 +84,7 @@ int main(void) {
                 printf("%s, %.0f x %.0f, %.0f pixels per point\n", one.localizedName.UTF8String, one.frame.size.width, one.frame.size.height, one.backingScaleFactor);
                 NSWindow *ground = [[NSWindow alloc] initWithContentRect:one.frame styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
                 ground.releasedWhenClosed = NO;
-                ground.backgroundColor = [NSColor colorWithSRGBRed:0x26 / 255.0 green:0x27 / 255.0 blue:0x2B / 255.0 alpha:1];
+                ground.backgroundColor = [NSColor colorWithSRGBRed:(color >> 16) / 255.0 green:(color >> 8 & 255) / 255.0 blue:(color & 255) / 255.0 alpha:1];
                 ground.level = -1;
                 [ground setFrame:one.frame display:YES];
                 [ground orderFrontRegardless];
