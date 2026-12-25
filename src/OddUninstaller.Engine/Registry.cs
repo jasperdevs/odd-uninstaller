@@ -48,7 +48,9 @@ public interface IRegistry
 
 public static class RegistryExtensions
 {
-    public static string? Text(this IRegistry registry, string key, string name) => registry.Value(key, name)?.Data switch
+    public static string? Text(this IRegistry registry, string key, string name) => Whole(registry, key, name) is { } text ? text.IndexOf('\0') is >= 0 and var end ? text[..end] : text : null;
+
+    private static string? Whole(IRegistry registry, string key, string name) => registry.Value(key, name)?.Data switch
     {
         string text => text,
         string[] lines => lines.FirstOrDefault(),

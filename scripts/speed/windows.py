@@ -4,7 +4,8 @@ Measures OddUninstaller on Windows, beside Bulk Crap Uninstaller, and prints tab
     python scripts/speed/windows.py OddUninstaller.exe folder-of-the-other
 
 speed.yml runs it on a clean machine of GitHub, after installing Notepad++ there. Nothing is removed: both only list, and
-both only look for what belongs to Notepad++ in their dry run. Each runs once before it counts, and then they take turns.
+both only look for what belongs to Notepad++ in their dry run. Each runs once before it counts, and then they take
+turns.
 """
 import ctypes
 import ctypes.wintypes as w
@@ -21,7 +22,8 @@ APP, OTHER = pathlib.Path(sys.argv[1]).resolve(), pathlib.Path(sys.argv[2]).reso
 COMMAND = APP.parent / "command" / "odduninstaller.exe"
 BCU = next(OTHER.rglob("win-x64/BCU-console.exe"), None) or next(OTHER.rglob("BCU-console.exe"))
 WANTED = "Notepad++"
-ROUNDS = 7
+ROUNDS, LIMIT = 7, 600
+sys.stdout.reconfigure(line_buffering=True)
 
 FILTER = pathlib.Path(tempfile.mkdtemp()) / "one.bcul"
 FILTER.write_text(f"""<?xml version="1.0"?>
@@ -31,9 +33,13 @@ FILTER.write_text(f"""<?xml version="1.0"?>
 
 def run(*words):
     begin = time.perf_counter()
-    done = subprocess.run([str(word) for word in words], stdin=subprocess.DEVNULL, capture_output=True)
+    try:
+        done = subprocess.run([str(word) for word in words], stdin=subprocess.DEVNULL, capture_output=True, timeout=LIMIT)
+    except subprocess.TimeoutExpired as late:
+        return LIMIT * 1000, "none, it took too long", ((late.stdout or b"") + (late.stderr or b"")).decode("utf-8", "replace")
     took = (time.perf_counter() - begin) * 1000
-    return took, done.returncode, (done.stdout + done.stderr).decode("utf-8", "replace")
+    text = done.stdout + done.stderr
+    return took, done.returncode, text.decode("utf-16-le" if text[1:2] == b"\0" else "utf-8", "replace")
 
 
 def table(title, **lanes):
@@ -41,7 +47,13 @@ def table(title, **lanes):
     times = {name: [] for name in lanes}
     for i in range(ROUNDS + 1):
         for name, words in lanes.items():
+            # What takes minutes is measured 3 times.
+            if len(times[name]) >= 3 and min(times[name]) > 60_000:
+                continue
             took, code, text = run(*words)
+            if took >= LIMIT * 1000 and name in lanes:
+                print(f"{name} did not end within {LIMIT} s. Its last words:\n{text[-1500:]}")
+                return
             if i == 0:
                 print(f"\n--- {name}: {' '.join(map(str, words))} (code {code})\n" + "\n".join(text.splitlines()[-25:]))
             else:
@@ -82,7 +94,7 @@ def opening(name, *words):
         if found and answers(found[0]):
             times.append((time.perf_counter() - begin) * 1000)
         if i == 5:
-            time.sleep(20)
+            time.sleep(60)  # until every size is known
             ask = f"$a=(Get-Process -Id {process.pid}).TotalProcessorTime.TotalMilliseconds; Start-Sleep 20; $b=(Get-Process -Id {process.pid}).TotalProcessorTime.TotalMilliseconds; $m=(Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Filter 'IDProcess={process.pid}').WorkingSetPrivate/1MB; ConvertTo-Json @($m, (($b-$a)/200))"
             memory, busy = json.loads(run("powershell", "-NoProfile", "-Command", ask)[2])
         process.kill()
@@ -99,7 +111,7 @@ print(platform.platform(), run(COMMAND, "--version")[2])
 apps = [json.loads(line) for line in run(COMMAND, "list", "--json", "--quiet")[2].splitlines()]
 print(len(apps), "apps in OddUninstaller's list")
 
-print("\n| Opening the window | First time | After that | Memory | Processor after 20 s |\n|---|---|---|---|---|")
+print("\n| Opening the window | First time | After that | Memory | Processor after 1 min |\n|---|---|---|---|---|")
 opening("OddUninstaller", APP)
 for other in sys.argv[3:]:
     opening(pathlib.Path(other).stem, other)

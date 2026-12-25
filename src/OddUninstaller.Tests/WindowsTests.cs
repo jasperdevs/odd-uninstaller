@@ -9,6 +9,19 @@ public class WindowsTests
 {
     private const string Run = @"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 
+    /// <summary>Some setups count wrong and write zeros after the text. OddUninstaller's own is one of them.</summary>
+    [Fact]
+    public async Task ReadsTextOnlyToItsEnd()
+    {
+        using var system = new StandIn(SystemKind.Windows);
+        var app = system.Program("OddUninstaller", "JasperDevs");
+        foreach (var name in new[] { "DisplayName", "InstallLocation", "Publisher", "UninstallString" })
+            system.Registry.SetValue(app.RegistryKey!, system.Registry.Value(app.RegistryKey!, name)! with { Data = system.Registry.Text(app.RegistryKey!, name) + "\0\0\0" });
+        var read = Assert.Single(await system.Engine.ListAsync());
+        Assert.Equal((app.Name, app.Location, app.Publisher, app.UninstallCommand), (read.Name, read.Location, read.Publisher, read.UninstallCommand));
+        Assert.True(read.IsProtected);
+    }
+
     [Fact]
     public async Task ListsPrograms()
     {
