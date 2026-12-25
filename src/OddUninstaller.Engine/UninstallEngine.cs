@@ -244,95 +244,168 @@ public sealed class UninstallEngine
     }
 
     /// <summary>
-    /// Takes these away, keeps what is needed to put them back, and writes it in the history. The entry is written before
-    /// anything is touched and after every part, so that it is right even when the power goes out.
+    /// Writes down that an app is gone, as soon as its uninstaller is done. What is cleaned up after that goes into the
+    /// same entry. So the history is right even when somebody closes the window in between.
     /// </summary>
-    public async Task<HistoryEntry> CleanAsync(InstalledApp app, IReadOnlyList<Leftover> leftovers, bool appRemoved, IReadOnlyList<InstalledApp> installed, CancellationToken stop = default, Action<string>? progress = null)
+    public HistoryEntry Begin(InstalledApp app)
+    {
+        var entry = NewEntry(app, removed: true);
+        History.Save(entry);
+        return entry;
+    }
+
+    private HistoryEntry NewEntry(InstalledApp app, bool removed)
     {
         DateTime now = _computer.Now();
-        var entry = new HistoryEntry { Id = History.NewId(now), AppName = app.Name, Version = app.Version, Source = app.Source, When = now, AppRemoved = appRemoved };
-        var others = Others(app, installed);
+        return new HistoryEntry { Id = History.NewId(now), AppName = app.Name, Version = app.Version, Source = app.Source, When = now, AppRemoved = removed };
+    }
+
+    public async Task<HistoryEntry> CleanAsync(InstalledApp app, IReadOnlyList<Leftover> leftovers, bool appRemoved, IReadOnlyList<InstalledApp> installed, CancellationToken stop = default, Action<string>? progress = null) =>
+        (await CleanAsync([new Cleaning(app, leftovers, appRemoved)], installed, stop, progress).ConfigureAwait(false))[0];
+
+    /// <summary>
+    /// Takes the leftovers of one or several apps away, keeps what is needed to put them back, and writes it in the
+    /// history. An entry is written before anything is touched and after every part, so that it is right even when the
+    /// power goes out. The question for an administrator comes once for all of them.
+    /// </summary>
+    public async Task<IReadOnlyList<HistoryEntry>> CleanAsync(IReadOnlyList<Cleaning> apps, IReadOnlyList<InstalledApp> installed, CancellationToken stop = default, Action<string>? progress = null)
+    {
         bool admin = _computer.IsAdmin(), windows = _computer.Kind == SystemKind.Windows;
-        // Then its own files are among these, and only when they are gone it is removed.
-        bool itsFiles = IsItsFiles(app) || IsStillInstalled(app);
-        var items = new List<(Leftover Leftover, JobItem Item)>();
-        foreach (var leftover in leftovers)
+        var cleaner = new Cleaner(_computer);
+        var works = new List<Work>();
+        foreach (var app in apps)
+        {
+            var work = new Work(app, app.Begun ?? NewEntry(app.App, app.AppRemoved), History, itsFiles: IsItsFiles(app.App) || IsStillInstalled(app.App));
+            works.Add(work);
+            await PrepareAsync(work, Others(app.App, installed), windows, stop).ConfigureAwait(false);
+            // First what needs no administrator. What Windows then refuses goes along to the question for one.
+            foreach (var (leftover, item) in work.Items)
+            {
+                if (work.Entry.Problem is not null)
+                    break;
+                if (item.Kind == LeftoverKind.PackageSettings)
+                {
+                    progress?.Invoke(item.Path);
+                    var answer = await _elevation.RunAsync("apt-get", ["purge", "-y", "--", item.Path], stop).ConfigureAwait(false);
+                    work.Note(item, new JobResult(item.Path, item.Kind, answer.Ok, Error: answer.Ok ? null : answer.ExitCode == 126 ? "You said no to the question for the password." : answer.Error.Trim()));
+                    continue;
+                }
+
+                if (!leftover.NeedsAdmin || admin)
+                {
+                    var result = (await cleaner.RunAsync(new Job { Remove = [item] }, stop, one => progress?.Invoke(one.Path)).ConfigureAwait(false))[0];
+                    if (!result.Denied || admin)
+                    {
+                        work.Note(item, result);
+                        continue;
+                    }
+                }
+
+                work.Later.Add(windows ? item with { KeptAt = null, Place = item.Place ?? AdminBackups.NewPlace() } : item);
+            }
+
+            foreach (var item in work.Later.Where(item => item.Place is not null))
+                work.Plan(item);
+            work.Save();
+        }
+
+        var later = works.Where(work => work.Entry.Problem is null).SelectMany(work => work.Later).ToList();
+        if (later.Count > 0)
+        {
+            progress?.Invoke("");
+            List<JobResult>? results;
+            string no = "You said no to the question for an administrator.";
+            try { results = await _elevation.RunAsync(new Job { Remove = later, Known = windows ? Known() : null }, stop).ConfigureAwait(false); }
+            catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception or System.Text.Json.JsonException) { (results, no) = (null, ex.Message); }
+            foreach (var work in works.Where(work => work.Entry.Problem is null))
+                foreach (var item in work.Later)
+                    work.Note(item, results?.FirstOrDefault(result => result.Path == item.Path && result.Kind == item.Kind) ?? WithoutAnswer(item, no));
+        }
+
+        foreach (var work in works)
+        {
+            // When its own files were among these, it is only removed when they are gone.
+            if (work.ItsFiles && work.Entry.AppRemoved)
+                work.Entry.AppRemoved = !(work.App.App.Location is { } place && Files.Exists(place)) && !IsStillInstalled(work.App.App);
+            work.Save();
+        }
+
+        return [.. works.Select(work => work.Entry)];
+    }
+
+    private async Task PrepareAsync(Work work, List<InstalledApp> others, bool windows, CancellationToken stop)
+    {
+        foreach (var leftover in work.App.Leftovers)
         {
             // The list may be minutes old. Something could have been installed there since.
             if (leftover.Kind is LeftoverKind.Folder or LeftoverKind.File && _computer.Protection.RefuseBecauseOf(leftover.Path, others) is { } reason)
             {
-                entry.Items.Add(new RemovedItem { Kind = leftover.Kind, Path = leftover.Path, Error = reason });
+                work.Entry.Items.Add(new RemovedItem { Kind = leftover.Kind, Path = leftover.Path, Error = reason });
                 continue;
             }
 
             try
             {
                 // What an administrator removes, an administrator also keeps. Where, is known before it begins.
-                items.Add((leftover, windows && leftover.NeedsAdmin ? new JobItem(leftover.Kind, leftover.Path, Detail: leftover.Detail, Place: AdminBackups.NewPlace())
-                    : new JobItem(leftover.Kind, leftover.Path, KeptAt: await BackupAsync(entry.Id, leftover, stop).ConfigureAwait(false), Detail: leftover.Detail)));
+                var item = windows && leftover.NeedsAdmin ? new JobItem(leftover.Kind, leftover.Path, Detail: leftover.Detail, Place: AdminBackups.NewPlace())
+                    : new JobItem(leftover.Kind, leftover.Path, KeptAt: await BackupAsync(work.Entry.Id, leftover, stop).ConfigureAwait(false), Detail: leftover.Detail);
+                work.Items.Add((leftover, item));
+                work.Plan(item);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                entry.Items.Add(new RemovedItem { Kind = leftover.Kind, Path = leftover.Path, Error = ex.Message });
+                work.Entry.Items.Add(new RemovedItem { Kind = leftover.Kind, Path = leftover.Path, Error = ex.Message });
             }
         }
 
         // All of it is written down first. If this ends in the middle, the history still knows every backup.
-        int start = entry.Items.Count;
-        entry.Items.AddRange(items.Select(one => new RemovedItem { Kind = one.Item.Kind, Path = one.Item.Path, KeptAt = one.Item.KeptAt ?? one.Item.Place, Error = (one.Item.KeptAt ?? one.Item.Place) is null ? "It was interrupted." : null }));
-        if (appRemoved || items.Count > 0)
-            History.Save(entry);
-        void Note(JobItem item, JobResult result)
-        {
-            int at = entry.Items.FindIndex(start, one => one.Kind == item.Kind && one.Path == item.Path);
-            entry.Items[at] = new RemovedItem { Kind = item.Kind, Path = item.Path, KeptAt = result.Done ? result.KeptAt ?? item.KeptAt : null, Error = result.Error };
-            History.Save(entry);
-        }
+        work.Save();
+    }
 
-        var settings = items.Where(one => one.Item.Kind == LeftoverKind.PackageSettings).ToList();
-        items.RemoveAll(settings.Contains);
-        foreach (var (leftover, item) in settings)
-        {
-            progress?.Invoke(item.Path);
-            var answer = await _elevation.RunAsync("apt-get", ["purge", "-y", "--", item.Path], stop).ConfigureAwait(false);
-            Note(item, new JobResult(item.Path, item.Kind, answer.Ok, Error: answer.Ok ? null : answer.ExitCode == 126 ? "You said no to the question for the password." : answer.Error.Trim()));
-        }
+    /// <summary>One app while its leftovers go.</summary>
+    private sealed class Work(Cleaning app, HistoryEntry entry, History history, bool itsFiles)
+    {
+        public Cleaning App { get; } = app;
+        public HistoryEntry Entry { get; } = entry;
+        public bool ItsFiles { get; } = itsFiles;
+        public List<(Leftover Leftover, JobItem Item)> Items { get; } = [];
+        public List<JobItem> Later { get; } = [];
+        private readonly HashSet<JobItem> _done = [];
 
-        // First what needs no administrator. What Windows then refuses goes along to the question for one.
-        var later = items.Where(one => one.Leftover.NeedsAdmin && !admin).Select(one => one.Item).ToList();
-        var cleaner = new Cleaner(_computer);
-        foreach (var item in items.Select(one => one.Item).Except(later).ToList())
+        private void Put(RemovedItem item)
         {
-            var result = (await cleaner.RunAsync(new Job { Remove = [item] }, stop, one => progress?.Invoke(one.Path)).ConfigureAwait(false))[0];
-            if (result.Denied && !admin)
-                later.Add(windows ? item with { KeptAt = null, Place = item.Place ?? AdminBackups.NewPlace() } : item);
+            int at = Entry.Items.FindIndex(one => one.Kind == item.Kind && one.Path == item.Path);
+            if (at < 0)
+                Entry.Items.Add(item);
             else
-                Note(item, result);
+                Entry.Items[at] = item;
         }
 
-        if (later.Count > 0)
+        public void Plan(JobItem item) => Put(new RemovedItem { Kind = item.Kind, Path = item.Path, KeptAt = item.KeptAt ?? item.Place, Error = (item.KeptAt ?? item.Place) is null ? "It was interrupted." : null });
+
+        public void Note(JobItem item, JobResult result)
         {
-            progress?.Invoke("");
-            foreach (var item in later.Where(item => item.Place is not null))
-            {
-                int at = entry.Items.FindIndex(start, one => one.Kind == item.Kind && one.Path == item.Path);
-                entry.Items[at] = new RemovedItem { Kind = item.Kind, Path = item.Path, KeptAt = item.Place };
-            }
-
-            History.Save(entry);
-            List<JobResult>? results;
-            string no = "You said no to the question for an administrator.";
-            try { results = await _elevation.RunAsync(new Job { Remove = later, Known = windows ? Known() : null }, stop).ConfigureAwait(false); }
-            catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception or System.Text.Json.JsonException) { (results, no) = (null, ex.Message); }
-            foreach (var item in later)
-                Note(item, results?.FirstOrDefault(result => result.Path == item.Path && result.Kind == item.Kind) ?? WithoutAnswer(item, no));
+            _done.Add(item);
+            Put(new RemovedItem { Kind = item.Kind, Path = item.Path, KeptAt = result.Done ? result.KeptAt ?? item.KeptAt : null, Error = result.Error });
+            Save();
         }
 
-        if (itsFiles && appRemoved)
-            entry.AppRemoved = !(app.Location is { } place && Files.Exists(place)) && !IsStillInstalled(app);
-        if (entry.Items.Count > 0 || appRemoved)
-            History.Save(entry);
-        return entry;
+        /// <summary>Without a history nothing could be put back, so then nothing more is removed.</summary>
+        public void Save()
+        {
+            if (Entry.Problem is not null || !Entry.AppRemoved && Entry.Items.Count == 0)
+                return;
+            try
+            {
+                history.Save(Entry);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Entry.Problem = ex.Message;
+                foreach (var (_, item) in Items.Where(one => !_done.Any(done => done.Kind == one.Item.Kind && done.Path == one.Item.Path)))
+                    Put(new RemovedItem { Kind = item.Kind, Path = item.Path, Error = "The history can't be written, and without it nothing is removed." });
+            }
+        }
     }
 
     private List<string> Known() => [.. History.Load().SelectMany(entry => entry.Items).Where(CanUndo).SelectMany(item => new[] { item.KeptAt!, item.Path })];
@@ -410,14 +483,22 @@ public sealed class UninstallEngine
                 failed.Add(new JobResult(removed.Path, removed.Kind, false, Error: "Its backup can't be read."));
             }
 
-        var results = await new Cleaner(_computer).RunAsync(new Job { Restore = [.. jobs.Select(job => job.Item)] }, stop).ConfigureAwait(false);
-        var denied = jobs.Where((_, i) => results[i].Denied).ToList();
-        for (int i = 0; i < jobs.Count; i++)
-            if (results[i].Done)
-                jobs[i].Removed.Restored = true;
-            else if (!results[i].Denied || _computer.IsAdmin())
-                failed.Add(results[i]);
-        History.Save(entry);
+        var cleaner = new Cleaner(_computer);
+        var denied = new List<(RemovedItem Removed, JobItem Item)>();
+        foreach (var job in jobs)
+        {
+            var result = (await cleaner.RunAsync(new Job { Restore = [job.Item] }, stop).ConfigureAwait(false))[0];
+            if (result.Denied && !_computer.IsAdmin())
+                denied.Add(job);
+            else if (!result.Done)
+                failed.Add(result);
+            else
+            {
+                // After each one, so that nothing is put back twice when this ends in the middle.
+                job.Removed.Restored = true;
+                History.Save(entry);
+            }
+        }
 
         if (denied.Count > 0 && !_computer.IsAdmin())
         {

@@ -177,6 +177,7 @@ public static class CommandLine
 
         var footprint = await engine.RememberAsync(app);
         bool force = options.Contains("--force") && app.Source == AppSource.Program;
+        HistoryEntry? begun = null;
         if (!force)
         {
             var outcome = await engine.RemoveAsync(app, options.Contains("--quiet") || options.Contains("--yes"));
@@ -187,7 +188,10 @@ public static class CommandLine
             }
 
             if (!UninstallEngine.IsItsFiles(app))
+            {
+                begun = engine.Begin(app);
                 await output.WriteLineAsync($"{app.Name} is removed.");
+            }
         }
 
         installed = await engine.ListAsync();
@@ -205,7 +209,7 @@ public static class CommandLine
             return 3;
         }
 
-        var entry = await engine.CleanAsync(app, chosen, itself, installed);
+        var entry = (await engine.CleanAsync([new Cleaning(app, chosen, itself, begun)], installed))[0];
         foreach (var item in entry.Items.Where(item => item.Error is not null))
             await output.WriteLineAsync($"Still there: {item.Path}\n    {item.Error}");
         if (itself && !entry.AppRemoved)

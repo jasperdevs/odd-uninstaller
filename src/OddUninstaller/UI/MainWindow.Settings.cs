@@ -70,7 +70,7 @@ public partial class MainWindow
 
         SettingsList.Children.Add(WindowParts.Heading("Updates"));
         SettingsList.Children.Add(Parts.Card(this, "\uE895", Parts.T("Look for updates"), Parts.T("Asks GitHub for the number of the newest version when the app opens. Nothing else is sent."), Switch(_settings.CheckForUpdates, on => _settings.CheckForUpdates = on)));
-        SettingsList.Children.Add(Parts.Card(this, "\uE789", Parts.T("Show what is new"), Parts.T("After an update, once."), Switch(_settings.ShowNewsAfterUpdate, on => _settings.ShowNewsAfterUpdate = on)));
+        SettingsList.Children.Add(Parts.Card(this, "\uE789", Parts.T("Show what is new"), Parts.T("Gets the news of the version from GitHub, once after an update."), Switch(_settings.ShowNewsAfterUpdate, on => _settings.ShowNewsAfterUpdate = on)));
     }
 
     /// <summary>English, and every language that has a file.</summary>
@@ -99,11 +99,7 @@ public partial class MainWindow
     private void FillAbout()
     {
         AboutList.Children.Clear();
-        var logo = new System.Windows.Controls.Image { Source = Parts.Logo, Width = 56, Height = 56, HorizontalAlignment = System.Windows.HorizontalAlignment.Left };
-        var name = new TextBlock { Text = "OddUninstaller", FontSize = Sizes.Subtitle, FontWeight = FontWeights.SemiBold };
-        var head = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 16), Children = { logo, new StackPanel { Margin = new Thickness(16, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Children = { name, Parts.Text(Parts.T("Removes apps, and what they leave behind."), quiet: true) } } } };
-        AboutList.Children.Add(head);
-
+        AboutList.Children.Add(WindowParts.Heading("Updates", first: true));
         var button = _newer is null ? WindowParts.Answer("Look for updates", () => _ = CheckForUpdatesAsync(said: true)) : Updates.CanInstall ? WindowParts.Answer("Update", () => _ = UpdateAsync(), does: true) : WindowParts.Answer("Open the website", () => OpenLink(Updates.Website), does: true);
         button.IsEnabled = !_updating;
         // The line stays the same one, so that it can say how far the update is.
@@ -111,15 +107,24 @@ public partial class MainWindow
         AutomationProperties.SetLiveSetting(_updateLine, AutomationLiveSetting.Polite);
         if (_updateLine.Text.Length == 0)
             _updateLine.Text = LocalizationService.Format("Version {0}", Updates.Version);
-        AboutList.Children.Add(Parts.Card(this, "\uE895", Parts.T(_newer is null ? "Updates" : "There is a newer version"), null, button, _updateLine));
+        AboutList.Children.Add(Parts.Card(this, "\uE895", _newer is null ? "OddUninstaller" : Parts.T("There is a newer version"), null, button, _updateLine));
 
+        AboutList.Children.Add(WindowParts.Heading("Links"));
         AboutList.Children.Add(Link("\uE774", "Website", Updates.Website));
         AboutList.Children.Add(Link("\uE943", "Source code", Updates.Repository));
+        AboutList.Children.Add(Link("\uE8D7", "License: GNU General Public License, version 3", Updates.Repository + "/blob/main/LICENSE"));
+        AboutList.Children.Add(WindowParts.Heading("Help"));
         AboutList.Children.Add(Link("\uEBE8", "Report a problem", Updates.Issues));
         AboutList.Children.Add(Parts.Card(this, "\uE838", Parts.T("Data folder"), ShortPath(AppPaths.Data), WindowParts.Answer("Open", OpenDataFolder)));
-        var license = Parts.Text(Parts.T("Free software under the GNU General Public License, version 3. It comes without any warranty."), Sizes.SmallText, quiet: true);
-        license.Margin = new Thickness(0, 12, 0, 0);
-        AboutList.Children.Add(license);
+        // The end of the page, as in the other apps of the family.
+        var end = new StackPanel { Margin = new Thickness(0, 32, 0, 8), HorizontalAlignment = System.Windows.HorizontalAlignment.Center, Children = { new System.Windows.Controls.Image { Source = Parts.Logo, Width = 48, Height = 48, Margin = new Thickness(0, 0, 0, 8) } } };
+        foreach (var line in new[] { Parts.Text("OddUninstaller " + Updates.Version), Parts.Text(Parts.T("Free and open source uninstaller"), Sizes.SmallText, quiet: true) })
+        {
+            line.TextAlignment = TextAlignment.Center;
+            end.Children.Add(line);
+        }
+
+        AboutList.Children.Add(end);
     }
 
     private Border Link(string glyph, string title, string address) => Parts.Card(this, glyph == "\uE774" ? "\uE8A7" : glyph, Parts.T(title), address.Replace("https://", "").TrimEnd('/'), WindowParts.Answer("Open", () => OpenLink(address)));
@@ -166,7 +171,7 @@ public partial class MainWindow
                 return;
             _settings.LastNewsSeen = Updates.Version;
             _settings.Save();
-            NewsWindow.Show(this, notes);
+            NewsWindow.Create(notes).Show();
         }
         catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or TaskCanceledException or System.IO.IOException)
         {
@@ -200,8 +205,14 @@ public partial class MainWindow
 
     private async Task UpdateAsync()
     {
-        if (_updating || _removal is not null)
+        if (_updating)
             return;
+        if (_removal is not null || _asking)
+        {
+            _updateLine.Text = Parts.T("It can be updated when the apps are removed.");
+            return;
+        }
+
         _updating = true;
         FillAbout();
         try

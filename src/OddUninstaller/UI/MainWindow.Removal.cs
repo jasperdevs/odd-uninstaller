@@ -13,10 +13,15 @@ namespace OddUninstaller.UI;
 public partial class MainWindow
 {
     private Removal? _removal;
+    internal Removal? Removal => _removal;
     private string _removalTitle = "";
     private readonly StackPanel _steps = new();
     private readonly Border _answers = new() { BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(24, 12, 24, 12) };
     private bool IsCleaning { get; set; }
+    /// <summary>From the first click until the removal begins or is called off. A second one at the same time would get lost.</summary>
+    private bool _asking;
+    /// <summary>The page with what was left behind waits for an answer.</summary>
+    private bool _choosing;
 
     /// <summary>For tests, which answer questions instead of a person.</summary>
     internal Func<string, string, string, bool>? Answers { get; set; }
@@ -32,16 +37,86 @@ public partial class MainWindow
         RemovalPage.Children.Add(_answers);
     }
 
-    private bool Ask(string title, string message, string yes, string no = "Cancel", bool danger = true) =>
-        Answers?.Invoke(title, message, yes) ?? ThemedConfirmDialog.Confirm(this, title, message, yes, no, danger);
+    private bool Ask(string title, string message, string yes, bool danger = true) =>
+        Answers?.Invoke(title, message, yes) ?? Question.Ask(this, title, message, yes, "Cancel", danger);
+
+    /// <summary>Says something that needs no answer.</summary>
+    private void Tell(string title, string message)
+    {
+        if (Answers is null)
+            Question.Tell(this, title, message);
+        else
+            Answers(title, message, "Close");
+    }
 
     private static string Names(IReadOnlyList<InstalledApp> apps) => apps.Count <= 6 ? string.Join('\n', apps.Select(app => app.Name)) : string.Join('\n', apps.Take(5).Select(app => app.Name)) + "\n" + LocalizationService.Format("and {0} more", apps.Count - 5);
 
     /// <summary>Asks once, with everything that will happen, and then starts.</summary>
     internal async Task StartRemovalAsync(IReadOnlyList<InstalledApp> apps)
     {
-        if (_removal is not null || apps.Count == 0)
+        if (_removal is not null || _asking || apps.Count == 0)
             return;
+        if (_updating)
+        {
+            Tell("OddUninstaller is being updated", "It starts again when that is done. Remove apps after that.");
+            return;
+        }
+
+        List<InstalledApp>? going;
+        _asking = true;
+        try
+        {
+            going = await AskForRemovalAsync(apps);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (Exception ex)
+        {
+            Services.Log.Error("removal.plan", ex);
+            Tell("It couldn't be removed", ex.Message);
+            return;
+        }
+        finally
+        {
+            _asking = false;
+        }
+
+        if (going is null || _removal is not null)
+            return;
+        _removal = new Removal(_engine, going, quiet: _settings.QuietUninstallers || going.Count > 1) { MayClose = (app, running, end) => Task.FromResult(MayClose(app, running, end)) };
+        _removal.Changed += _ => Dispatcher.BeginInvoke(ShowWorking);
+        _removalTitle = going.Count == 1 ? LocalizationService.Format("Removing {0}...", going[0].Name) : LocalizationService.Format("Removing {0} apps...", going.Count);
+        ShowWorking();
+        Open(AppsTab);
+        await GuardAsync(async () =>
+        {
+            await _removal.UninstallAsync();
+            await AfterUninstallAsync();
+        });
+    }
+
+    /// <summary>Runs a part of a removal. Whatever goes wrong in it, there is a page that says so and a way out of it.</summary>
+    private async Task GuardAsync(Func<Task> part)
+    {
+        try
+        {
+            await part();
+        }
+        catch (OperationCanceledException) when (_closing.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            Services.Log.Error("removal", ex);
+            _choosing = false;
+            _removalTitle = Parts.T("It stopped in the middle");
+            ShowStep([Lead("What was removed until then is in the history."), Parts.Card(this, "\uE7BA", Parts.T("This is what happened"), ex.Message, null)], null, WindowParts.Answer("Back to apps", LeaveRemoval, does: true));
+        }
+    }
+
+    /// <summary>The question before it starts. Null when it is called off.</summary>
+    private async Task<List<InstalledApp>?> AskForRemovalAsync(IReadOnlyList<InstalledApp> apps)
+    {
         var going = new List<InstalledApp>();
         var also = new List<string>();
         var staying = new List<string>();
@@ -55,12 +130,10 @@ public partial class MainWindow
             also.AddRange(plan.AlsoRemoved);
         }
 
-        if (_removal is not null)
-            return;
         if (going.Count == 0)
         {
-            Ask(apps.Count == 1 ? LocalizationService.Format("{0} stays", apps[0].Name) : "These apps stay", string.Join("\n\n", staying), "OK", "Close", danger: false);
-            return;
+            Tell(apps.Count == 1 ? LocalizationService.Format("{0} stays", apps[0].Name) : "These apps stay", string.Join("\n\n", staying));
+            return null;
         }
 
         var says = new List<string>();
@@ -75,15 +148,8 @@ public partial class MainWindow
             : going.Count > 1 ? "Their uninstallers run one after the other. Then you see what they left behind."
             : "Its own uninstaller runs first. Then you see what it left behind."));
         if (!Ask(going.Count == 1 ? LocalizationService.Format("Remove {0}?", going[0].Name) : LocalizationService.Format("Remove {0} apps?", going.Count), string.Join("\n\n", says), "Remove"))
-            return;
-
-        _removal = new Removal(_engine, going, quiet: _settings.QuietUninstallers || going.Count > 1) { MayClose = (app, running, end) => Task.FromResult(MayClose(app, running, end)) };
-        _removal.Changed += _ => Dispatcher.BeginInvoke(ShowWorking);
-        _removalTitle = going.Count == 1 ? LocalizationService.Format("Removing {0}...", going[0].Name) : LocalizationService.Format("Removing {0} apps", going.Count);
-        ShowWorking();
-        Open(AppsTab);
-        await _removal.UninstallAsync();
-        await AfterUninstallAsync();
+            return null;
+        return going;
     }
 
     private bool MayClose(InstalledApp app, IReadOnlyList<RunningProgram> running, bool end) => end
@@ -131,7 +197,20 @@ public partial class MainWindow
         bool quiet = _settings.QuietUninstallers || removal.Items.Count > 1;
         var parts = new List<UIElement> { new ProgressBar { IsIndeterminate = true, Height = 4, Margin = new Thickness(0, 4, 0, 16) } };
         parts.AddRange(removal.Items.Select(item => Parts.Card(this, Glyph(item), item.App.Name, StateText(item, quiet), null)));
-        ShowStep(parts, Parts.Text(Parts.T("What is running is finished first."), Sizes.SmallText, quiet: true, wrap: false), WindowParts.Answer("Stop", () => removal.Stop.Cancel()));
+        // Stop is for the ones that did not begin. What is running is never ended in the middle.
+        if (removal.Items.Count(item => item.State == RemovalState.Waiting) == 0 && !removal.Stop.IsCancellationRequested)
+        {
+            ShowStep(parts, null);
+            return;
+        }
+
+        var stop = WindowParts.Answer("Stop", () =>
+        {
+            removal.Stop.Cancel();
+            ShowWorking();
+        });
+        stop.IsEnabled = !removal.Stop.IsCancellationRequested;
+        ShowStep(parts, Parts.Text(Parts.T(stop.IsEnabled ? "What is running is finished first." : "It stops after this one..."), Sizes.SmallText, quiet: true, wrap: false), stop);
     }
 
     private static string Glyph(RemovalItem item) => item.IsDone ? "\uE73E" : item.State switch
@@ -175,13 +254,13 @@ public partial class MainWindow
                     choices = again;
             }
 
-            parts.Add(Parts.Card(this, Glyph(item), item.App.Name, item.IsDone ? Parts.T(item.Force ? "Its uninstaller is left out" : "Removed") : StateText(item, true), choices));
+            parts.Add(Parts.Card(this, Glyph(item), item.App.Name, item.IsDone ? Parts.T(item.Force ? "Its uninstaller is left out" : "Removed") : StateText(item, true), choices, below: _narrow == true));
         }
 
         bool some = removal.Items.Any(item => item.IsDone);
         _removalTitle = Parts.T(some ? "Some apps are still there" : removal.Items.Count == 1 ? "It is still installed" : "They are still installed");
         if (some)
-            ShowStep(parts, null, WindowParts.Answer("Continue", () => _ = ShowLeftoversAsync(), does: true));
+            ShowStep(parts, null, WindowParts.Answer("Continue", () => _ = GuardAsync(ShowLeftoversAsync), does: true));
         else
             ShowStep(parts, null, WindowParts.Answer("Back to apps", LeaveRemoval, does: true));
     }
@@ -201,15 +280,18 @@ public partial class MainWindow
         foreach (var other in removal.Items.Where(one => !one.IsDone))
             other.State = other == item ? RemovalState.Waiting : other.State;
         ShowWorking();
-        await removal.UninstallAsync(item);
-        await AfterUninstallAsync();
+        await GuardAsync(async () =>
+        {
+            await removal.UninstallAsync(item);
+            await AfterUninstallAsync();
+        });
     }
 
-    private async Task ForceAsync(RemovalItem item)
+    private Task ForceAsync(RemovalItem item) => GuardAsync(async () =>
     {
         if (_removal is { } removal && await removal.ForceAsync(item))
             await AfterUninstallAsync();
-    }
+    });
 
     // What it left behind
 
@@ -221,16 +303,7 @@ public partial class MainWindow
             return;
         _removalTitle = Parts.T("Looking for leftovers...");
         ShowStep([new ProgressBar { IsIndeterminate = true, Height = 4, Margin = new Thickness(0, 4, 0, 16) }, Parts.Text(Parts.T("Folders, settings, shortcuts, services, and startup entries that belong to it."), quiet: true)], null);
-        try
-        {
-            _installed = await removal.SearchAsync();
-        }
-        catch (OperationCanceledException)
-        {
-            LeaveRemoval();
-            return;
-        }
-
+        _installed = await removal.SearchAsync(_closing.Token);
         var done = removal.Items.Where(item => item.IsDone).ToList();
         if (done.All(item => item.Leftovers.Count == 0))
         {
@@ -243,38 +316,46 @@ public partial class MainWindow
 
     private void ShowLeftovers(List<RemovalItem> done)
     {
+        _choosing = true;
         var ticks = new Dictionary<RemovalItem, List<(CheckBox Box, Leftover Leftover)>>();
         var about = Parts.Text("", Sizes.SmallText, quiet: true);
         AutomationProperties.SetLiveSetting(about, AutomationLiveSetting.Polite);
         bool itself = done.Any(item => UninstallEngine.IsItsFiles(item.App) || item.Force);
+        bool unsure = itself && done.All(item => UninstallEngine.Ticked(item.App, item.Force, item.Leftovers).Count == 0);
         var remove = WindowParts.Answer("Remove", () => _ = CleanAsync(ticks.ToDictionary(one => one.Key, one => (IReadOnlyList<Leftover>)[.. one.Value.Where(tick => tick.Box.IsChecked == true).Select(tick => tick.Leftover)])), does: true);
         void Count()
         {
             var chosen = ticks.Values.SelectMany(one => one).Where(one => one.Box.IsChecked == true).ToList();
             long size = chosen.Sum(one => one.Leftover.SizeBytes ?? 0);
             string count = LocalizationService.Format("{0} of {1} selected", chosen.Count, ticks.Values.Sum(one => one.Count));
-            about.Text = (size > 0 ? $"{count}, {Parts.Size(size)}" : count) + ". " + Parts.PutBackHint;
+            about.Text = (size > 0 ? $"{count}, {Parts.Size(size)}" : count) + ". " + (chosen.Any(one => one.Leftover.Kind == LeftoverKind.PackageSettings) ? Parts.T("The settings of the package are deleted for good.") : Parts.PutBackHint);
             remove.IsEnabled = chosen.Count > 0;
         }
 
-        var parts = new List<UIElement> { Lead(itself ? "This is what belongs to it. What is certain is already selected." : "It is removed. This is what it left behind, and what is certain is already selected.") };
+        var parts = new List<UIElement> { Lead(itself ? unsure ? "This is what belongs to it. Nothing is selected, because it isn't certain that the folder is only the app's." : "This is what belongs to it. What is certain is already selected." : "It is removed. This is what it left behind, and what is certain is already selected.") };
         foreach (var item in done.Where(item => item.Leftovers.Count > 0))
         {
             var boxes = ticks[item] = [];
+            var ticked = UninstallEngine.Ticked(item.App, item.Force, item.Leftovers);
             if (done.Count > 1)
-                parts.Add(WindowParts.Heading(item.App.Name));
+            {
+                var name = WindowParts.Heading(item.App.Name);
+                name.TextWrapping = TextWrapping.Wrap;
+                parts.Add(name);
+            }
+
             foreach (var group in item.Leftovers.GroupBy(one => one.Confidence).OrderByDescending(one => one.Key))
             {
                 if (item.Leftovers.Select(one => one.Confidence).Distinct().Count() > 1 || group.Key != Confidence.Sure)
                 {
                     var heading = Parts.Text(Parts.T(group.Key switch { Confidence.Sure => "Certain", Confidence.Likely => "Likely, have a look", _ => "Not sure, could belong to something else" }), Sizes.SmallText, quiet: true);
-                    heading.Margin = new Thickness(0, 12, 0, 6);
+                    heading.Margin = new Thickness(0, 12, 0, 8);
                     parts.Add(heading);
                 }
 
                 foreach (var leftover in group)
                 {
-                    var box = new CheckBox { IsChecked = leftover.Confidence == Confidence.Sure, MinWidth = 0, Width = 32, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
+                    var box = new CheckBox { IsChecked = ticked.Contains(leftover), MinWidth = 0, Width = 32, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
                     box.Checked += (_, _) => Count();
                     box.Unchecked += (_, _) => Count();
                     boxes.Add((box, leftover));
@@ -338,31 +419,28 @@ public partial class MainWindow
 
     // The end of it
 
-    private async Task CleanAsync(Dictionary<RemovalItem, IReadOnlyList<Leftover>> chosen)
+    private Task CleanAsync(Dictionary<RemovalItem, IReadOnlyList<Leftover>> chosen) => GuardAsync(async () =>
     {
         if (_removal is not { } removal || IsCleaning)
             return;
         IsCleaning = true;
+        _choosing = false;
         try
         {
             var now = Parts.Text("", Sizes.SmallText, quiet: true, wrap: false);
             _removalTitle = Parts.T("Cleaning up...");
             ShowStep([new ProgressBar { IsIndeterminate = true, Height = 4, Margin = new Thickness(0, 4, 0, 16) }, now], null);
-            foreach (var item in removal.Items.Where(item => item.IsDone))
-                await removal.CleanAsync(item, chosen.GetValueOrDefault(item) ?? [], _installed, path => Dispatcher.BeginInvoke(() => now.Text = path.Length == 0 ? Parts.T("Asking for an administrator...") : ShortPath(path)));
-        }
-        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
-        {
-            Services.Log.Error("removal.clean", ex);
+            await removal.CleanAsync(chosen, _installed, path => Dispatcher.BeginInvoke(() => now.Text = path.Length == 0 ? Parts.T("Asking for an administrator...") : ShortPath(path)));
         }
         finally
         {
             IsCleaning = false;
+            CloseIfAsked();
         }
 
         ShowDone();
         await LoadAppsAsync([]);
-    }
+    });
 
     private void ShowDone()
     {
@@ -372,14 +450,18 @@ public partial class MainWindow
         foreach (var item in removal.Items)
         {
             int removed = item.Entry?.Items.Count(one => one.Error is null) ?? 0, kept = item.Entry?.Items.Count(one => one.Error is not null) ?? 0;
-            string line = item.Entry is null ? StateText(item, true)
+            bool gone = item.Entry?.AppRemoved == true;
+            string line = item.Entry is null ? item.IsDone ? Parts.T("It is still there. Nothing was changed.") : StateText(item, true)
+                : item.Entry.Problem is { } problem ? Parts.T("The history can't be written, and without it nothing is removed.") + " " + problem
+                : !gone ? removed == 0 ? Parts.T("It is still there. Nothing was changed.") : Parts.T("It is still there. Some of what belongs to it was removed.")
+                : UninstallEngine.IsItsFiles(item.App) && removed == 1 && kept == 0 ? Parts.T("Removed.")
                 : removed == 0 && kept == 0 ? Parts.T(item.Leftovers.Count == 0 ? "Removed. It left nothing behind." : "Removed. Its leftovers are still there.")
                 : removed == 1 ? Parts.T("Removed, with 1 leftover.") : LocalizationService.Format("Removed, with {0} leftovers.", removed);
-            parts.Add(Parts.Card(this, item.Entry is null ? "\uE7BA" : "\uE73E", item.App.Name, line, null));
+            parts.Add(Parts.Card(this, gone ? "\uE73E" : "\uE7BA", item.App.Name, line, null));
             if (kept > 0)
             {
                 var heading = Parts.Text(Parts.T("These are still there"), Sizes.SmallText, quiet: true);
-                heading.Margin = new Thickness(0, 12, 0, 6);
+                heading.Margin = new Thickness(0, 12, 0, 8);
                 parts.Add(heading);
                 foreach (var one in item.Entry!.Items.Where(one => one.Error is not null))
                     parts.Add(Parts.Card(this, "\uE7BA", ShortPath(one.Path), Parts.T(one.Error!), null));
@@ -387,7 +469,7 @@ public partial class MainWindow
         }
 
         var entries = removal.Items.Select(item => item.Entry).OfType<HistoryEntry>().Where(UninstallEngine.CanUndo).ToList();
-        _removalTitle = Parts.T(removal.Items.All(item => item.Entry is not null) ? "Done" : "Done, except for these");
+        _removalTitle = Parts.T(removal.Items.All(item => item.Entry is { AppRemoved: true, Problem: null }) ? "Done" : "Done, except for these");
         var answers = new List<UIElement>();
         if (entries.Count > 0)
             answers.Add(WindowParts.Answer("Put it back", () => _ = PutBackAsync(entries)));
@@ -406,6 +488,7 @@ public partial class MainWindow
     private void LeaveRemoval()
     {
         _removal = null;
+        _choosing = false;
         _steps.Children.Clear();
         _list.ClearTicks();
         if (_currentTab == AppsTab)

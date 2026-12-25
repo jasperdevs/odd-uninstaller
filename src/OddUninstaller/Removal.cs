@@ -13,6 +13,9 @@ internal sealed class RemovalItem(InstalledApp app)
     public string? Message { get; set; }
     public Footprint? Footprint { get; set; }
     public IReadOnlyList<Leftover> Leftovers { get; set; } = [];
+    /// <summary>Its entry in the history. There from the moment its uninstaller is done.</summary>
+    public HistoryEntry? Begun { get; set; }
+    /// <summary>The same entry, once everything is cleaned up.</summary>
     public HistoryEntry? Entry { get; set; }
 
     /// <summary>Its uninstaller is left out, and its files are among the leftovers.</summary>
@@ -64,18 +67,36 @@ internal sealed class Removal(UninstallEngine engine, IReadOnlyList<InstalledApp
                 }
 
                 Set(item, RemovalState.Removing);
-                var outcome = await Task.Run(() => engine.RemoveAsync(item.App, quiet, Stop.Token));
+                // An uninstaller that is ended in the middle leaves half an app. So Stop is only for the ones after it.
+                var outcome = await Task.Run(() => engine.RemoveAsync(item.App, quiet, CancellationToken.None));
+                if (outcome.Removed && !UninstallEngine.IsItsFiles(item.App))
+                    item.Begun = Begin(item.App);
                 Set(item, outcome.Removed ? RemovalState.Removed : outcome.Cancelled ? RemovalState.Cancelled : item.App.IsProtected ? RemovalState.Refused : RemovalState.Failed, outcome.Message);
             }
             catch (OperationCanceledException)
             {
                 Set(item, RemovalState.Cancelled);
             }
-            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
+            catch (Exception ex)
             {
+                // Whatever it is, the others still have their turn, and the page says what happened.
                 Services.Log.Error("removal.uninstall", ex);
                 Set(item, RemovalState.Failed, ex.Message);
             }
+        }
+    }
+
+    private HistoryEntry? Begin(InstalledApp app)
+    {
+        try
+        {
+            return engine.Begin(app);
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            // It is said when something would be cleaned up, because that is not done without a history.
+            Services.Log.Error("removal.history", ex);
+            return null;
         }
     }
 
@@ -89,14 +110,14 @@ internal sealed class Removal(UninstallEngine engine, IReadOnlyList<InstalledApp
             Set(item, RemovalState.Closing);
             if (!await MayClose(item.App, running, end))
                 return false;
-            await Task.Run(() => engine.CloseAsync(item.App, end, Stop.Token));
+            await Task.Run(() => engine.CloseAsync(item.App, end));
         }
     }
 
     /// <summary>Goes on without the uninstaller of this one, because it is missing or does not work.</summary>
     public async Task<bool> ForceAsync(RemovalItem item)
     {
-        item.Footprint ??= await Task.Run(() => engine.RememberAsync(item.App, Stop.Token));
+        item.Footprint ??= await Task.Run(() => engine.RememberAsync(item.App));
         if (!await CloseAsync(item))
             return false;
         item.Force = true;
@@ -104,19 +125,27 @@ internal sealed class Removal(UninstallEngine engine, IReadOnlyList<InstalledApp
     }
 
     /// <summary>Looks for what those that are gone have left behind.</summary>
-    public async Task<IReadOnlyList<InstalledApp>> SearchAsync()
+    public async Task<IReadOnlyList<InstalledApp>> SearchAsync(CancellationToken stop)
     {
-        var installed = await Task.Run(() => engine.ListAsync(Stop.Token));
+        var installed = await Task.Run(() => engine.ListAsync(stop));
         // Those that go together do not protect each other's folders.
         var others = installed.Where(app => !Items.Any(item => item.IsDone && item.App.Id == app.Id)).ToList();
         foreach (var item in Items.Where(item => item.IsDone && item.Footprint is not null))
-            item.Leftovers = await Task.Run(() => engine.FindLeftoversAsync(item.Footprint!, others, Stop.Token));
+            item.Leftovers = await Task.Run(() => engine.FindLeftoversAsync(item.Footprint!, others, stop));
         return others;
     }
 
-    public async Task CleanAsync(RemovalItem item, IReadOnlyList<Leftover> chosen, IReadOnlyList<InstalledApp> installed, Action<string>? progress)
+    /// <summary>Whether what is chosen for one of them is the app itself, and not only what it left behind.</summary>
+    private static bool Goes(RemovalItem item, IReadOnlyList<Leftover> chosen) =>
+        !UninstallEngine.IsItsFiles(item.App) && !item.Force || chosen.Any(one => one.Path == item.App.Location) || item.App.Location is null && chosen.Any(one => one.Path == item.App.RegistryKey);
+
+    /// <summary>All of them at once, so that Windows asks for an administrator only once.</summary>
+    public async Task CleanAsync(IReadOnlyDictionary<RemovalItem, IReadOnlyList<Leftover>> chosen, IReadOnlyList<InstalledApp> installed, Action<string>? progress)
     {
-        bool itself = !UninstallEngine.IsItsFiles(item.App) && !item.Force || chosen.Any(one => one.Path == item.App.Location);
-        item.Entry = await Task.Run(() => engine.CleanAsync(item.App, chosen, itself, installed, default, progress));
+        // One that stays as it is has nothing to be written down.
+        var going = Items.Where(item => item.IsDone).Select(item => (Item: item, Chosen: chosen.GetValueOrDefault(item) ?? [])).Where(one => one.Chosen.Count > 0 || Goes(one.Item, one.Chosen)).ToList();
+        var entries = await Task.Run(() => engine.CleanAsync([.. going.Select(one => new Cleaning(one.Item.App, one.Chosen, Goes(one.Item, one.Chosen), one.Item.Begun))], installed, default, progress));
+        for (int i = 0; i < going.Count; i++)
+            going[i].Item.Entry = entries[i];
     }
 }

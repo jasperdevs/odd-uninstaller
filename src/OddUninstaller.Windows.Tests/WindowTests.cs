@@ -16,7 +16,7 @@ namespace OddUninstaller.Tests;
 [Collection("App")]
 public class WindowTests
 {
-    private static MainWindow Open(StandIn system, SystemKind kind, bool dark, Settings? settings = null, double width = 940, double height = 680, IReadOnlyList<string>? dropped = null)
+    private static MainWindow Make(StandIn system, SystemKind kind, bool dark, Settings? settings = null, double width = 940, double height = 680, IReadOnlyList<string>? dropped = null)
     {
         AppThread.UseLook(kind, dark);
         settings ??= new Settings { CheckForUpdates = false, ShowNewsAfterUpdate = false };
@@ -25,6 +25,12 @@ public class WindowTests
             Width = width, Height = height, ShowActivated = false, ShowInTaskbar = false, ShownPath = path => path == AppPaths.Data ? Demo.Data(system.Paths.Kind) : Demo.Shown(system, path),
         };
         window.List.Now = Demo.Now;
+        return window;
+    }
+
+    private static MainWindow Open(StandIn system, SystemKind kind, bool dark, Settings? settings = null, double width = 940, double height = 680, IReadOnlyList<string>? dropped = null)
+    {
+        var window = Make(system, kind, dark, settings, width, height, dropped);
         window.Show();
         Until(() => window.Apps.Count > 0);
         AppThread.Settle();
@@ -149,6 +155,9 @@ public class WindowTests
             Take(window, look, dark, "6-settings");
             window.AboutTab.IsChecked = true;
             Take(window, look, dark, "7-about");
+            window.HistoryTab.IsChecked = true;
+            Until(() => Shows(window, "Nothing removed yet"));
+            Take(window, look, dark, "14-no-history");
         }
         finally { window.Close(); }
 
@@ -158,7 +167,7 @@ public class WindowTests
             Take(window, look, dark, "8-narrow");
             window.SearchBox.Text = "zzz";
             Take(window, look, dark, "9-nothing");
-            Assert.True(Shows(window, "No app has this name."));
+            Assert.True(Shows(window, "No apps match your search."));
         }
         finally { window.Close(); }
     });
@@ -217,5 +226,236 @@ public class WindowTests
             Assert.InRange(All<CheckBox>(window.List).Count(), 5, 40);
         }
         finally { window.Close(); }
+    });
+
+    // What a review found
+
+    private static Removal RemovalOf(MainWindow window) => window.Removal!;
+
+    [Fact]
+    public void StopKeepsWhatIsAlreadyDone() => AppThread.Run(() =>
+    {
+        using var system = Demo.Create(SystemKind.Windows);
+        var window = Open(system, SystemKind.Windows, false);
+        try
+        {
+            window.Answers = (_, _, _) => true;
+            var uninstall = system.Runner.Uninstall;
+            system.Runner.Uninstall = (program, arguments) =>
+            {
+                RemovalOf(window).Stop.Cancel();
+                return uninstall(program, arguments);
+            };
+            _ = window.StartRemovalAsync([.. window.Apps.Where(app => app.Name is "Inkwell" or "Sundial")]);
+            Until(() => Shows(window, "Some apps are still there"));
+            Assert.Single(system.Runner.Ran);
+            Assert.Equal("Inkwell", system.Engine.History.Load().Single().AppName);
+            Click(window, "Continue");
+            Until(() => Shows(window, "selected"));
+            Click(window, "Remove");
+            Until(() => Shows(window, "Done, except for these"));
+            Assert.False(Directory.Exists(system.At("home/me/AppData/Local/Inkwell")));
+            Assert.True(Directory.Exists(system.At("Program Files/Sundial")));
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public void ClosingAsksWhileSomethingWouldBeLost() => AppThread.Run(() =>
+    {
+        using var system = Demo.Create(SystemKind.Windows);
+        var window = Open(system, SystemKind.Windows, false);
+        var asked = new List<string>();
+        bool yes = true, closed = false;
+        window.Closed += (_, _) => closed = true;
+        window.Answers = (title, _, _) => { asked.Add(title); return yes; };
+        _ = window.StartRemovalAsync([window.Apps.Single(app => app.Name == "Inkwell")]);
+        Until(() => Shows(window, "selected"));
+        // It is in the history from the moment it is gone.
+        Assert.True(system.Engine.History.Load().Single().AppRemoved);
+        yes = false;
+        window.Close();
+        Assert.False(closed);
+        yes = true;
+        window.Close();
+        Assert.True(closed);
+        Assert.Equal(["Remove Inkwell?", "Close without cleaning up?", "Close without cleaning up?"], asked);
+    });
+
+    [Fact]
+    public void ClosingWaitsForAnUndo() => AppThread.Run(() =>
+    {
+        using var system = Demo.Create(SystemKind.Windows);
+        var window = Open(system, SystemKind.Windows, false);
+        window.Answers = (_, _, _) => true;
+        _ = window.StartRemovalAsync([window.Apps.Single(app => app.Name == "Inkwell")]);
+        Until(() => Shows(window, "selected"));
+        Click(window, "Remove");
+        Until(() => Shows(window, "Done"));
+        bool closed = false;
+        window.Closed += (_, _) => closed = true;
+        var back = All<Wpf.Ui.Controls.Button>(window).First(one => one.IsVisible && one.Content as string == "Put it back");
+        back.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        window.Close();
+        Assert.False(closed);
+        Until(() => closed);
+        Assert.True(system.Engine.History.Load().Single().Items.All(item => item.Restored));
+    });
+
+    [Theory, InlineData(true), InlineData(false)]
+    public void NeverSaysRemovedWhenItIsStillThere(bool locked) => AppThread.Run(() =>
+    {
+        using var system = Demo.Create(SystemKind.Windows);
+        string program = system.Write("Tools/Zephyr Tool/ZephyrTool.exe");
+        system.Write("home/me/AppData/Local/Zephyr Tool/x.txt");
+        var window = Open(system, SystemKind.Windows, false);
+        FileStream? held = null;
+        try
+        {
+            window.Answers = (_, _, _) => true;
+            window.RemoveFiles([system.At("Tools/Zephyr Tool")]);
+            Until(() => Shows(window, "selected"));
+            if (locked)
+                held = new FileStream(program, FileMode.Open, FileAccess.Read, FileShare.None);
+            else
+                All<CheckBox>(window.RemovalPage).First(box => System.Windows.Automation.AutomationProperties.GetName(box).Contains("Tools", StringComparison.Ordinal)).IsChecked = false;
+            Click(window, "Remove");
+            Until(() => Shows(window, "Done, except for these"));
+            Assert.True(Shows(window, "It is still there."));
+            Assert.True(File.Exists(program));
+            Assert.False(system.Engine.History.Load().Single().AppRemoved);
+        }
+        finally { held?.Dispose(); window.Close(); }
+    });
+
+    [Fact]
+    public void WaitsForTheListBeforeItTakesWhatIsDropped() => AppThread.Run(() =>
+    {
+        using var system = Demo.Create(SystemKind.Windows);
+        var window = Make(system, SystemKind.Windows, false);
+        window.Answers = (_, _, _) => true;
+        window.RemoveFiles([system.At("Program Files/Inkwell")]);
+        window.Show();
+        Until(() => Shows(window, "selected"));
+        Assert.Single(system.Runner.Ran);
+        window.Close();
+    });
+
+    [Fact]
+    public void OnlyOneRemovalAtATime() => AppThread.Run(() =>
+    {
+        using var system = Demo.Create(SystemKind.Windows);
+        var window = Open(system, SystemKind.Windows, false);
+        int asked = 0;
+        window.Answers = (_, _, _) =>
+        {
+            asked++;
+            AppThread.Settle(); // a dialog runs the messages of the window too
+            return true;
+        };
+        _ = window.StartRemovalAsync([window.Apps.Single(app => app.Name == "Inkwell")]);
+        _ = window.StartRemovalAsync([window.Apps.Single(app => app.Name == "Sundial")]);
+        Until(() => Shows(window, "selected"));
+        Assert.Equal((1, 1), (asked, system.Runner.Ran.Count));
+        window.Close();
+    });
+
+    [Theory, InlineData(true), InlineData(false)]
+    public void AnUnexpectedProblemHasAPage(bool whileRemoving) => AppThread.Run(() =>
+    {
+        using var system = Demo.Create(SystemKind.Windows);
+        var window = Open(system, SystemKind.Windows, false);
+        window.Answers = (_, _, _) => true;
+        if (whileRemoving)
+            system.Runner.Uninstall = (_, _) => throw new AggregateException("made up");
+        else
+            system.Commands.Running = line => { if (line.StartsWith("schtasks", StringComparison.Ordinal)) throw new IOException("made up"); };
+        _ = window.StartRemovalAsync([window.Apps.Single(app => app.Name == "Inkwell")]);
+        Until(() => Shows(window, "made up"));
+        Click(window, "Back to apps");
+        Until(() => window.List.IsVisible);
+        window.Close();
+    });
+
+    [Fact]
+    public void SaysWhenTheHistoryCannotBeWritten() => AppThread.Run(() =>
+    {
+        using var system = Demo.Create(SystemKind.Windows);
+        system.Write("home/me/AppData/Local/OddUninstaller/History", "a file where the folder should be");
+        var window = Open(system, SystemKind.Windows, false);
+        window.Answers = (_, _, _) => true;
+        _ = window.StartRemovalAsync([window.Apps.Single(app => app.Name == "Inkwell")]);
+        Until(() => Shows(window, "selected"));
+        Click(window, "Remove");
+        Until(() => Shows(window, "The history can't be written"));
+        Assert.True(Directory.Exists(system.At("home/me/AppData/Local/Inkwell")));
+        window.Close();
+    });
+
+    [Fact]
+    public void SeveralAppsAskForAnAdministratorOnce() => AppThread.Run(() =>
+    {
+        using var system = Demo.Create(SystemKind.Windows);
+        system.Write("ProgramData/Sundial/a");
+        var window = Open(system, SystemKind.Windows, false);
+        window.Answers = (_, _, _) => true;
+        _ = window.StartRemovalAsync([.. window.Apps.Where(app => app.Name is "Inkwell" or "Sundial")]);
+        Until(() => Shows(window, "selected"));
+        Click(window, "Remove");
+        Until(() => Shows(window, "Done"));
+        Assert.Single(system.Elevation.Jobs);
+        Assert.False(Directory.Exists(system.At("ProgramData/Sundial")) || Directory.Exists(system.At("ProgramData/Inkwell")));
+        window.Close();
+    });
+
+    /// <summary>The keyboard is on Cancel, so that Enter alone removes nothing. A message has one button.</summary>
+    [Theory, InlineData(true), InlineData(false)]
+    public void ADangerousQuestionStartsAtCancel(bool question) => AppThread.Run(() =>
+    {
+        AppThread.UseLook(AppThread.Looks.First().Kind, false);
+        var dialog = OddSnap.UI.ThemedConfirmDialog.Create("Remove Inkwell?", "Its own uninstaller runs first. Then you see what it left behind.", question ? "Remove" : "", question ? "Cancel" : "Close");
+        dialog.ShowActivated = false;
+        dialog.Loaded += (_, _) => Question.Prepare(dialog, question);
+        dialog.Show();
+        Until(() => dialog.IsLoaded);
+        var shown = All<Wpf.Ui.Controls.Button>(dialog).Where(button => button.IsVisible).ToList();
+        Assert.Equal(question ? 2 : 1, shown.Count);
+        Assert.Equal([question ? "Cancel" : "Close"], shown.Where(button => button.IsDefault).Select(button => button.Content as string));
+        Take(dialog, AppThread.Looks.First().Look, false, question ? "15-question" : "16-message");
+        dialog.Close();
+    });
+
+    [Fact]
+    public void TheNewsAreQuiet() => AppThread.Run(() =>
+    {
+        AppThread.UseLook(AppThread.Looks.First().Kind, false);
+        var news = NewsWindow.Create("## New\n- Apps can be put back from the history, and this line is so long that it needs a second one.\n- Faster");
+        Assert.False(news.ShowActivated);
+        news.Show();
+        Until(() => news.IsLoaded);
+        Take(news, AppThread.Looks.First().Look, false, "17-news");
+        news.Close();
+    });
+
+    /// <summary>The largest text in the smallest window.</summary>
+    [Fact]
+    public void LargeTextInASmallWindow() => AppThread.Run(() =>
+    {
+        var (look, kind, dark) = AppThread.Looks.First();
+        using var system = Demo.Create(kind);
+        if (kind == SystemKind.Windows)
+            system.Runner.Uninstall = (_, _) => new UninstallOutcome(true, 0, null);
+        OddSnap.UI.UiScale.Set(1.4);
+        try
+        {
+            var window = Open(system, kind, dark, width: 700, height: 616);
+            Take(window, look, dark, "18-large");
+            window.Answers = (_, _, _) => true;
+            _ = window.StartRemovalAsync([.. window.Apps.Where(app => app.Name is "Inkwell" or "Sundial")]);
+            Until(() => Shows(window, "They are still installed") || Shows(window, "selected"));
+            Take(window, look, dark, "19-large-removal");
+            window.Close();
+        }
+        finally { OddSnap.UI.UiScale.Set(1); }
     });
 }

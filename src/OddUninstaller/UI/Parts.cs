@@ -55,8 +55,34 @@ internal static partial class Parts
         return button;
     }
 
+    /// <summary>What a page says when there is nothing on it: what is so, and what will be here.</summary>
+    public static void FillEmpty(StackPanel panel, string? title, string about, UIElement? answer = null)
+    {
+        panel.Children.Clear();
+        if (title is not null)
+        {
+            var first = Text(T(title));
+            first.FontWeight = FontWeights.SemiBold;
+            first.Margin = new Thickness(0, 0, 0, 4);
+            panel.Children.Add(first);
+        }
+
+        panel.Children.Add(Text(about, quiet: true));
+        foreach (var line in panel.Children.OfType<TextBlock>())
+            line.TextAlignment = TextAlignment.Center;
+        if (answer is FrameworkElement button)
+        {
+            button.Margin = new Thickness(0, 16, 0, 0);
+            button.HorizontalAlignment = HorizontalAlignment.Center;
+            panel.Children.Add(button);
+        }
+
+        panel.Visibility = Visibility.Visible;
+    }
+
     /// <summary>A setting as Windows' Settings shows one: an icon, a title with a line about it, and the control.</summary>
-    public static Border Card(FrameworkElement window, string? glyph, string title, string? about, UIElement? control, TextBlock? aboutLine = null)
+    /// <param name="below">Puts the control under the words, where they have no room beside each other.</param>
+    public static Border Card(FrameworkElement window, string? glyph, string title, string? about, UIElement? control, TextBlock? aboutLine = null, bool below = false)
     {
         var row = new Grid { Style = (Style)window.FindResource("SettingRow") };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -85,7 +111,21 @@ internal static partial class Parts
                     AutomationProperties.SetName(element, title);
             }
 
-            Grid.SetColumn(control, 2);
+            if (below)
+            {
+                row.RowDefinitions.Add(new RowDefinition());
+                row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                Grid.SetRow(control, 1);
+                Grid.SetColumn(control, 1);
+                Grid.SetColumnSpan(control, 2);
+                if (control is FrameworkElement wide)
+                {
+                    wide.HorizontalAlignment = HorizontalAlignment.Left;
+                    wide.Margin = new Thickness(0, 4, 0, 8);
+                }
+            }
+            else
+                Grid.SetColumn(control, 2);
             row.Children.Add(control);
         }
 

@@ -215,7 +215,7 @@
                                        FontFamily="{DynamicResource UiFontFamily}"
                                        Foreground="{DynamicResource ThemeTextPrimaryBrush}"/>
                             <TextBlock x:Name="SidebarVersionText" Text="" FontSize="12"
-                                       FontFamily="{DynamicResource UiFontFamily}" Margin="0,1,0,0"
+                                       FontFamily="{DynamicResource UiFontFamily}"
                                        Foreground="{DynamicResource ThemeTextSecondaryBrush}"/>
                         </StackPanel>
                     </StackPanel>
@@ -270,8 +270,8 @@
                                    FontFamily="{DynamicResource UiFontFamily}" Foreground="{DynamicResource ThemeTextSecondaryBrush}" AutomationProperties.LiveSetting="Polite"/>
                     </DockPanel>
                     <Grid x:Name="ListHost" Grid.Row="1"/>
-                    <TextBlock x:Name="EmptyText" Grid.Row="1" FontSize="14" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
-                               FontFamily="{DynamicResource UiFontFamily}" Foreground="{DynamicResource ThemeTextSecondaryBrush}" Visibility="Collapsed"/>
+                    <StackPanel x:Name="EmptyPanel" Grid.Row="1" MaxWidth="300" Margin="24,24,24,120" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"
+                                AutomationProperties.LiveSetting="Polite"/>
                     <Border x:Name="SelectionBar" Grid.Row="2" Padding="24,12" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource ThemeSeparatorBrush}" Visibility="Collapsed"/>
                 </Grid>
 

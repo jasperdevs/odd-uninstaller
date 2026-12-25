@@ -36,8 +36,10 @@ public partial class MainWindow
         _filling++;
         SortCombo.Items.Clear();
         foreach (var (sort, name) in new[] { (SortBy.Name, "Name"), (SortBy.Size, "Size"), (SortBy.Installed, "Date installed"), (SortBy.LastUsed, "Last used") })
-            SortCombo.Items.Add(new ComboBoxItem { Content = Parts.T(name), Tag = sort });
-        SortCombo.SelectedIndex = (int)_settings.Sort;
+            // Linux does not write down when an app was opened.
+            if (sort != SortBy.LastUsed || _apps.Any(app => app.LastUsed is not null))
+                SortCombo.Items.Add(new ComboBoxItem { Content = Parts.T(name), Tag = sort });
+        SortCombo.SelectedIndex = (int)_settings.Sort < SortCombo.Items.Count ? (int)_settings.Sort : 0;
         _filling--;
     }
 
@@ -49,18 +51,25 @@ public partial class MainWindow
             var apps = await Task.Run(() => _engine.ListAsync(_closing.Token));
             _apps = [.. apps.Select(app => app.SizeBytes is null && _measured.TryGetValue(app.Id, out long size) ? app with { SizeBytes = size } : app)];
             _loaded = true;
+            FillSort();
             _list.KeepTicks(_apps.Select(app => app.Id));
             FillSources();
             ShowApps(toTop: false);
-            if (dropped.Count > 0)
-                RemoveFiles(dropped);
+            if (dropped.Count + _early.Count > 0)
+            {
+                string[] files = [.. dropped, .. _early];
+                _early.Clear();
+                RemoveFiles(files);
+            }
+
             await MeasureAsync();
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
         {
             Log.Error("apps.list", ex);
-            SummaryText.Text = Parts.T("The list couldn't be read.") + " " + ex.Message;
+            SummaryText.Text = "";
+            Parts.FillEmpty(EmptyPanel, "Couldn't read the list", Parts.T("Your apps are fine.") + " " + ex.Message, WindowParts.Answer("Try again", () => _ = LoadAppsAsync(dropped)));
         }
     }
 
@@ -137,8 +146,12 @@ public partial class MainWindow
         long size = picked.Sum(app => app.SizeBytes ?? 0);
         string count = picked.Count == 1 ? Parts.T("1 app") : LocalizationService.Format("{0} apps", picked.Count);
         SummaryText.Text = size > 0 ? $"{count}, {Parts.Size(size)}" : count;
-        EmptyText.Text = Parts.T(_apps.Count == 0 ? "No apps were found." : "No app has this name.");
-        EmptyText.Visibility = picked.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (picked.Count > 0)
+            EmptyPanel.Visibility = Visibility.Collapsed;
+        else if (_apps.Count == 0)
+            Parts.FillEmpty(EmptyPanel, "No apps yet", Parts.T("Apps will appear here after you install them."));
+        else
+            Parts.FillEmpty(EmptyPanel, null, Parts.T("No apps match your search."));
         ShowSelection();
     }
 

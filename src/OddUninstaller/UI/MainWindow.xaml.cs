@@ -59,9 +59,19 @@ public partial class MainWindow : Window
         PreviewKeyDown += HandleKeys;
         Closing += (_, e) =>
         {
-            // In the middle of it the files would be gone and the history not written.
-            if (IsCleaning)
-                e.Cancel = true;
+            // In the middle of it the files would be gone and the history not written. It closes when that is done.
+            if (IsCleaning || _undoing.Count > 0)
+            {
+                e.Cancel = _closeWhenDone = true;
+                return;
+            }
+
+            if (_removal is not { } removal || _closeWhenDone)
+                return;
+            if (removal.Items.FirstOrDefault(item => item.State is RemovalState.Closing or RemovalState.Removing) is { } running)
+                e.Cancel = !Ask(LocalizationService.Format("{0} is still being removed", running.App.Name), "Its uninstaller goes on without this window. You won't see what it leaves behind.", "Close anyway");
+            else if (_choosing && removal.Items.Any(item => item.Begun is not null))
+                e.Cancel = !Ask("Close without cleaning up?", "What is left behind stays, and OddUninstaller can't find it again later.", "Close anyway");
         };
         Closed += (_, _) =>
         {
@@ -69,6 +79,14 @@ public partial class MainWindow : Window
             _removal?.Stop.Cancel();
             Theme.Changed -= ApplyColors;
         };
+    }
+
+    private bool _closeWhenDone;
+
+    private void CloseIfAsked()
+    {
+        if (_closeWhenDone && !IsCleaning && _undoing.Count == 0)
+            Dispatcher.BeginInvoke(Close);
     }
 
     // The menu
@@ -229,13 +247,22 @@ public partial class MainWindow : Window
             Dispatcher.BeginInvoke(() => RemoveFiles(files));
     }
 
+    /// <summary>What came before the list was there. Without the list an installed app looks like a folder that nobody installed.</summary>
+    private readonly List<string> _early = [];
+
     internal void RemoveFiles(IReadOnlyList<string> files)
     {
+        if (!_loaded)
+        {
+            _early.AddRange(files);
+            return;
+        }
+
         var found = files.Select(file => _engine.FromPath(file, _apps)).OfType<InstalledApp>().DistinctBy(app => app.Id).ToList();
         Open(AppsTab);
         if (found.Count > 0)
             _ = StartRemovalAsync(found);
         else
-            ThemedConfirmDialog.Confirm(this, "This is not an app", "OddUninstaller found no app in what you dropped. Drop an app, its shortcut, or its folder.", "OK", "Close", danger: false);
+            Tell("This is not an app", "OddUninstaller found no app in what you dropped. Drop an app, its shortcut, or its folder.");
     }
 }

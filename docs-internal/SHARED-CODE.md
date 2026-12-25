@@ -26,10 +26,14 @@ Then look at the pictures the tests make, and commit the submodule.
 | `AppSettings`, `AppDiagnostics`, `AppStoragePaths`, `UninstallService` | `src/OddUninstaller/Shared`, `Shims.Desktop.cs` | Shared files ask for them. Only the few things they use are there |
 | `UpdateService` | `Services/Updates.cs` | OddSnap's addresses are in its code |
 | `WhatsNewWindow` | `UI/NewsWindow.cs` | " |
+| `ThemedConfirmDialog` for dangerous questions and messages | `UI/Question.cs`, around OddSnap's | OddSnap's puts the keyboard on the dangerous button, and always has 2 buttons |
 | `App.Desktop.cs` | `src/OddUninstaller.Desktop/App.Desktop.cs` | It also starts OddSnap's tray and shortcuts |
 
 ## What would help in OddSnap
 
+- `ThemedConfirmDialog` with the keyboard on Cancel when `danger` is set, as the family's window guide wants, and with a
+  message that has only one button. Then `Question.cs` can go.
+- `AutomationControlType.ListItem` in the Toolkit, so that rows are read as rows on Linux and macOS too.
 - An `App.xaml` whose class name can be chosen, so that a sibling does not have to be a part of `OddSnap.App`.
 - The addresses and the name of the app in one place, so that `UpdateService` and `WhatsNewWindow` could be shared.
 

@@ -15,6 +15,7 @@ public partial class MainWindow
     private readonly HashSet<string> _undoing = [];
     private readonly Dictionary<string, string> _undoResults = [];
     private readonly HashSet<string> _unfolded = [];
+    private string? _keyboardAt;
 
     private void FillHistory()
     {
@@ -22,7 +23,9 @@ public partial class MainWindow
         var entries = _engine.History.Load();
         if (entries.Count == 0)
         {
-            HistoryList.Children.Add(Parts.Text(Parts.T("Nothing was removed yet. What you remove is listed here, and can be put back from here."), quiet: true));
+            var empty = new StackPanel { MaxWidth = 300, Margin = new Thickness(0, 120, 0, 24), HorizontalAlignment = System.Windows.HorizontalAlignment.Center };
+            Parts.FillEmpty(empty, "Nothing removed yet", Parts.T("What you remove will appear here, and you can put it back."));
+            HistoryList.Children.Add(empty);
             return;
         }
 
@@ -63,8 +66,16 @@ public partial class MainWindow
             {
                 if (!_unfolded.Remove(entry.Id))
                     _unfolded.Add(entry.Id);
+                _keyboardAt = entry.Id;
                 FillHistory();
             });
+            // The page is made again, and the keyboard stays where it was.
+            if (_keyboardAt == entry.Id)
+            {
+                _keyboardAt = null;
+                more.Loaded += (_, _) => more.Focus();
+            }
+
             if (open)
                 more.RenderTransform = new System.Windows.Media.ScaleTransform(1, -1, 16, 16);
             buttons.Add(more);
@@ -86,7 +97,7 @@ public partial class MainWindow
         {
             var path = Parts.Text(ShortPath(item.Path), Sizes.SmallText);
             LocalizationService.SetIsLeftToRight(path, true);
-            path.Margin = new Thickness(0, 6, 0, 0);
+            path.Margin = new Thickness(0, 8, 0, 0);
             list.Children.Add(path);
             string state = item.Error ?? (item.Restored ? "Put back" : UninstallEngine.CanUndo(item) ? "Can be put back" : "Can't be put back");
             list.Children.Add(Parts.Text(Kind(item.Kind) + ". " + Parts.T(state), Sizes.SmallText, quiet: true));
@@ -110,13 +121,14 @@ public partial class MainWindow
             if (failed.Count > 0)
                 _undoResults[entry.Id] = LocalizationService.Format("{0} couldn't be put back.", failed.Count) + " " + Parts.T(failed[0].Error ?? "");
         }
-        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        catch (Exception ex)
         {
             Services.Log.Error("history.undo", ex);
             _undoResults[entry.Id] = ex.Message;
         }
 
         _undoing.Remove(entry.Id);
+        CloseIfAsked();
         ShowHistoryIfOpen();
         await LoadAppsAsync([]);
     }

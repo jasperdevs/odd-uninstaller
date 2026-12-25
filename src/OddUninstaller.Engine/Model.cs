@@ -102,7 +102,13 @@ public sealed record HistoryEntry
     public DateTime When { get; init; }
     public bool AppRemoved { get; set; }
     public List<RemovedItem> Items { get; init; } = [];
+    /// <summary>Set when it couldn't be written down.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public string? Problem { get; set; }
 }
+
+/// <summary>What is to be removed of one app.</summary>
+/// <param name="Begun">Its entry in the history, when its uninstaller has run already.</param>
+public sealed record Cleaning(InstalledApp App, IReadOnlyList<Leftover> Leftovers, bool AppRemoved, HistoryEntry? Begun = null);
 
 /// <summary>A program of an app that is still running.</summary>
 public sealed record RunningProgram(int ProcessId, string Name, string Path);

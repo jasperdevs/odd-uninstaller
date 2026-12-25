@@ -27,12 +27,17 @@ dictionary instead of the real ones, for any of the three systems.
    leads. `Sure` is ticked, `Likely` and `Unsure` are not. Every result has a reason in words.
 5. **Clean.** `Cleaner` asks `Protection` again for every single item, then moves files to the trash and copies registry keys,
    services and tasks to a backup before it deletes them.
-6. **History.** Every removal is a file in the data folder. Undo reads it.
+6. **History.** Every removal is a file in the data folder. Undo reads it. It is written as soon as the app is gone, before the
+   leftovers are touched, and after every one of them. When it can't be written, nothing more is removed.
 
 `Protection` is the part that says no. It knows the folders of the system and the person, resolves links before it answers, and
 lives below the window and the command line, so neither can go around it. When it is unsure it says no.
 
 ### Administrator
+
+What the part with administrator rights removes on Windows, it also keeps itself, in `HKLM\Software\OddUninstaller\Backups`,
+where only an administrator can write. So nobody can make it put back something else. Uninstalling OddUninstaller leaves that
+key, because its uninstaller runs without those rights.
 
 The app runs as the person who started it. Only the step that needs more gets more, after the system has asked for the password:
 

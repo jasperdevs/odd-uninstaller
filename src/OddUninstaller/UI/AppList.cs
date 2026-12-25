@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -178,13 +179,27 @@ internal sealed class AppList : Grid
             row.Box.Focus();
     }
 
+    /// <summary>A border that takes the keyboard, and that a screen reader reads as an entry of a list.</summary>
+    private sealed class RowBorder : Border
+    {
+        protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
+
+        private sealed class Peer(RowBorder owner) : FrameworkElementAutomationPeer(owner)
+        {
+            protected override AutomationControlType GetAutomationControlTypeCore() => Parts.RowType;
+            protected override string GetClassNameCore() => "ListItem";
+            protected override bool IsControlElementCore() => true;
+            protected override bool IsContentElementCore() => true;
+        }
+    }
+
     /// <summary>One app: a tick, its icon, what it is, how large, when it was used, and the button that removes it.</summary>
     private sealed class Row
     {
         private readonly AppList _list;
         private readonly CheckBox _tick = new() { VerticalAlignment = VerticalAlignment.Center, MinWidth = 0, Width = 32, Padding = new Thickness(0), Margin = new Thickness(0, 0, 4, 0), IsTabStop = false };
         private readonly Image _picture = new() { Width = 32, Height = 32, Stretch = Stretch.Uniform };
-        private readonly Border _letterBox = new() { Width = 32, Height = 32, CornerRadius = new CornerRadius(6) };
+        private readonly Border _letterBox = new() { Width = 32, Height = 32, CornerRadius = new CornerRadius(4) };
         private readonly TextBlock _letter = new() { FontSize = 16, FontWeight = FontWeights.SemiBold, FontFamily = UiChrome.UiFontFamily, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         private readonly TextBlock _name = Parts.Text("", wrap: false), _about = Parts.Text("", Sizes.SmallText, quiet: true, wrap: false), _size = Parts.Text("", quiet: true, wrap: false), _used = Parts.Text("", quiet: true, wrap: false);
         private readonly Button _remove = new() { Content = Parts.T("Remove"), MinWidth = 88, Height = Sizes.ControlHeight, FontSize = Sizes.Text, VerticalAlignment = VerticalAlignment.Center };
@@ -192,7 +207,7 @@ internal sealed class AppList : Grid
         private readonly Border _separator = new() { Height = 1, VerticalAlignment = VerticalAlignment.Bottom, IsHitTestVisible = false };
         private bool _filling;
 
-        public Border Box { get; } = new() { Height = RowHeight, Focusable = true, Background = System.Windows.Media.Brushes.Transparent };
+        public Border Box { get; } = new RowBorder { Height = RowHeight, Focusable = true, Background = System.Windows.Media.Brushes.Transparent };
         public InstalledApp? App { get; set; }
 
         public Row(AppList list)
