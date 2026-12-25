@@ -7,7 +7,7 @@ import FeaturePicture from "../components/FeaturePicture";
 import HeroDemo from "../components/HeroDemo";
 import { DownloadIcon, GitHubIcon } from "../components/Icons";
 import { Name } from "../components/Logo";
-import { BigLogo, FactPicture, OddOneOut, QuestionTiles, Rings, GoneLine } from "../components/Patterns";
+import { BigLogo, FactPicture, OddOneOut, QuestionTiles, Swept, SweptLine } from "../components/Patterns";
 import StickerPile from "../components/StickerPile";
 import { featureText, highlights } from "../data/features";
 import { here, isForThisProcessor, isProgram, systemOf } from "../data/systems";
@@ -18,10 +18,13 @@ const questions = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] as const;
 
 function GetButtons({ href, ready }: { href: string; ready: boolean }) {
   return (
-    <div className="get">
-      <a href={href} className="button primary">{ready && <DownloadIcon />}{t(ready ? "home.download" : "home.soon")}</a>
-      <a href="https://github.com/jasperdevs/odd-uninstaller" target="_blank" rel="noopener noreferrer" className="button"><GitHubIcon />GitHub</a>
-    </div>
+    <>
+      <div className="get">
+        {ready && <a href={href} className="button primary"><DownloadIcon />{t("home.download")}</a>}
+        <a href="https://github.com/jasperdevs/odd-uninstaller" target="_blank" rel="noopener noreferrer" className={ready ? "button" : "button primary"}><GitHubIcon />GitHub</a>
+      </div>
+      {!ready && <p className="soon">{t("home.soon")}</p>}
+    </>
   );
 }
 
@@ -38,21 +41,21 @@ export default function Home() {
     list.current!.children[n - 1].scrollIntoView({ block: "nearest", behavior: "smooth" });
   };
 
-  // Each heading gets selected once, when it is well in view.
+  // Something sweeps past each heading once, when it is well in view.
   useEffect(() => {
     const moves = matchMedia("(prefers-reduced-motion: no-preference)").matches;
     const letGo = (event: Event) => { (event.currentTarget as HTMLElement).style.width = ""; };
     const watch = new IntersectionObserver((entries) => {
       for (const { isIntersecting, target } of entries) {
         if (!isIntersecting) continue;
-        // A heading in two lines is as wide as its column, so it gets the width of its text while it is selected.
+        // A heading in two lines is as wide as its column, so it gets the width of its text for that long.
         if (moves) {
           const text = document.createRange();
           text.selectNodeContents(target);
           (target as HTMLElement).style.width = `${Math.ceil(text.getBoundingClientRect().width) + 1}px`;
           target.addEventListener("animationend", letGo, { once: true });
         }
-        target.classList.add("picked");
+        target.classList.add("sweeping");
         watch.unobserve(target);
       }
     }, { rootMargin: "0px 0px -22% 0px", threshold: 1 });
@@ -104,7 +107,7 @@ export default function Home() {
         </dl>
       </section>
 
-      <GoneLine />
+      <SweptLine />
 
       <div className="band">
         <section className="wrap section">
@@ -139,8 +142,8 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="last on-blue selected">
-        <Rings />
+      <section className="last on-blue">
+        <Swept />
         <StickerPile />
         <div>
           <h2>{t("home.first")}</h2>

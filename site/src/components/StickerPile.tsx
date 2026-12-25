@@ -5,7 +5,7 @@ import { makeStickers } from "./stickers";
 /** How much bigger a sticker is than the circle it rolls as, so they lie over each other. */
 const OVERLAP = 1.3;
 
-/** Stickers that fall onto the bottom of the section around it once it is seen. They can be grabbed, thrown and clicked. */
+/** Stickers that fall onto the bottom of the section around it once it is seen. The pointer sweeps them around. */
 export default function StickerPile() {
   const ref = useRef<HTMLCanvasElement>(null);
 
@@ -13,7 +13,7 @@ export default function StickerPile() {
     const canvas = ref.current!, section = canvas.parentElement!, g = canvas.getContext("2d")!;
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const pile = new Pile();
-    let art: CanvasImageSource[] = [], waiting = 0, r = 0, frame = 0, last = 0, quiet = 0, next = 0, seen = false, down = { x: 0, y: 0 };
+    let art: CanvasImageSource[] = [], waiting = 0, r = 0, frame = 0, last = 0, quiet = 0, next = 0, seen = false, from: { x: number; y: number; time: number } | null = null;
 
     const draw = () => {
       const scale = canvas.width / pile.width;
@@ -29,7 +29,7 @@ export default function StickerPile() {
     };
 
     const add = () => {
-      // More in the middle than at the sides, and never into one that is still there: it would be shot away.
+      // More in the middle than at the sides, and never into one that is still there: it would be thrown away.
       const x = pile.width * (0.5 + (Math.random() + Math.random() + Math.random() - 1.5) * 0.36), y = -r * 2;
       if (pile.bodies.some((body) => Math.hypot(body.x - x, body.y - y) < r * 2.4)) return;
       waiting--;
@@ -42,7 +42,7 @@ export default function StickerPile() {
       if (waiting > 0) for (let n = Math.ceil(pile.width / 500); n > 0 && waiting > 0; n--) add();
       const speed = pile.step(seconds);
       draw();
-      quiet = speed < 14 && !waiting && !pile.held ? quiet + 1 : 0;
+      quiet = speed < 14 && !waiting ? quiet + 1 : 0;
       frame = seen && quiet < 30 ? requestAnimationFrame(run) : 0;
     };
     const wake = () => {
@@ -77,35 +77,16 @@ export default function StickerPile() {
       wake();
     };
 
-    const point = (e: PointerEvent) => {
-      const box = canvas.getBoundingClientRect();
-      return { x: e.clientX - box.left, y: e.clientY - box.top };
-    };
-    const press = (e: PointerEvent) => {
-      if (e.button) return;
-      pile.hand = down = point(e);
-      // A finger scrolls the page, so it taps stickers but does not carry them.
-      if (e.pointerType !== "touch") {
-        pile.held = pile.at(down.x, down.y);
-        if (pile.held) {
-          e.preventDefault();
-          canvas.setPointerCapture(e.pointerId);
-        }
-      }
-      wake();
-    };
     const move = (e: PointerEvent) => {
-      const at = point(e);
-      if (pile.held) pile.hand = { x: Math.max(r, Math.min(pile.width - r, at.x)), y: Math.min(pile.height - r, at.y) };
-      canvas.style.cursor = pile.held ? "grabbing" : pile.at(at.x, at.y) ? "grab" : "";
+      const box = canvas.getBoundingClientRect(), x = e.clientX - box.left, y = e.clientY - box.top, time = e.timeStamp;
+      if (from && time > from.time) {
+        const seconds = Math.max(0.008, (time - from.time) / 1000), fast = (way: number) => Math.max(-1500, Math.min(1500, way / seconds));
+        if (time - from.time < 100) pile.sweep(x, y, fast(x - from.x), fast(y - from.y), r * 3.2);
+        wake();
+      }
+      from = { x, y, time };
     };
-    const release = (e: PointerEvent) => {
-      const at = point(e);
-      pile.held = null;
-      canvas.style.cursor = "";
-      if (e.type === "pointerup" && Math.hypot(at.x - down.x, at.y - down.y) < 6 && pile.at(at.x, at.y)) pile.burst(at.x, at.y + r, r * 7);
-      wake();
-    };
+    const leave = () => { from = null; };
 
     const watcher = new IntersectionObserver(([entry]) => {
       seen = entry.isIntersecting;
@@ -116,10 +97,8 @@ export default function StickerPile() {
     const sizes = new ResizeObserver(() => pile.width && fit());
     watcher.observe(section);
     sizes.observe(section);
-    canvas.addEventListener("pointerdown", press);
     canvas.addEventListener("pointermove", move);
-    canvas.addEventListener("pointerup", release);
-    canvas.addEventListener("pointercancel", release);
+    canvas.addEventListener("pointerleave", leave);
     return () => {
       cancelAnimationFrame(frame);
       watcher.disconnect();

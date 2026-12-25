@@ -10,7 +10,7 @@ import base64
 import html
 import io
 import pathlib
-import shutil
+import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
@@ -20,10 +20,9 @@ from playwright.sync_api import sync_playwright
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/logo"))
 from make import LOGO, TILE  # noqa: E402
-from name import name  # noqa: E402
 
 SHOTS, OUT = pathlib.Path(sys.argv[1]), ROOT / "site/public/assets/site"
-WORD, END = name()
+NAME = re.sub(r"<title>.*?</title>", "", (ROOT / "assets/odduninstaller-name.svg").read_text(encoding="utf-8"))
 
 # The system draws its own buttons on a window, which the tests have none of.
 LIGHTS = "".join(f'<circle cx="{20 + i * 20}" cy="16" r="6" fill="{color}"/>' for i, color in enumerate(("#ff5f57", "#febc2e", "#28c840")))
@@ -65,7 +64,7 @@ THREE = window("windows-dark-1-apps", 1010, "left:70px;top:70px") + window("linu
 BANNER = f"""<svg viewBox="16 16 480 480" style="position:absolute;left:-90px;bottom:-190px;width:560px;rotate:14deg" fill="#1b44d2"><path fill-rule="evenodd" d="{LOGO}"/></svg>
 <svg viewBox="16 16 480 480" style="position:absolute;right:-120px;top:-170px;width:560px;rotate:-14deg" fill="#1b44d2"><path fill-rule="evenodd" d="{LOGO}"/></svg>"""
 SOCIAL = f"""<div style="display:grid;justify-items:center;gap:26px;color:#fff;text-align:center;font:600 40px Onest,'Segoe UI',sans-serif">
-<svg width="940" viewBox="-104 -338 {round(END) + 110} 436" fill="#fff"><g transform="translate(-111 -351) scale(0.8)"><path fill-rule="evenodd" d="{LOGO}"/></g><path fill-rule="evenodd" d="{WORD}"/></svg>
+{NAME.replace("<svg ", '<svg width="940" ', 1)}
 A free uninstaller for Windows, Mac, and Linux</div>"""
 
 FONT = next((ROOT / "site/node_modules/@fontsource-variable/onest/files").glob("onest-latin-wght-normal.woff2"))
@@ -118,11 +117,6 @@ def main():
         browser.close()
     for one in waiting:
         one.result()
-    # The logo files come from scripts/logo/make.py.
-    square = Image.open(ROOT / "assets/odduninstaller-square.png").convert("RGBA")
-    for size in (192, 512):
-        square.resize((size, size), Image.LANCZOS).save(OUT / f"icon-{size}.png", optimize=True)
-    shutil.copy(ROOT / "src/OddUninstaller/Assets/odduninstaller.ico", OUT / "favicon.ico")
 
 
 if __name__ == "__main__":

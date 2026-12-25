@@ -5,8 +5,8 @@
   "start_url": "/odd-uninstaller/",
   "scope": "/odd-uninstaller/",
   "display": "standalone",
-  "theme_color": "#FFFFFF",
-  "background_color": "#FFFFFF",
+  "theme_color": "#0b2fb8",
+  "background_color": "#0b2fb8",
   "icons": [
     {
       "src": "/odd-uninstaller/assets/site/icon-192.png",
@@ -17,6 +17,12 @@
       "src": "/odd-uninstaller/assets/site/icon-512.png",
       "sizes": "512x512",
       "type": "image/png"
+    },
+    {
+      "src": "/odd-uninstaller/assets/site/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

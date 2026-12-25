@@ -33,4 +33,4 @@ Then look at the pictures the tests make, and commit the submodule.
 - An `App.xaml` whose class name can be chosen, so that a sibling does not have to be a part of `OddSnap.App`.
 - The addresses and the name of the app in one place, so that `UpdateService` and `WhatsNewWindow` could be shared.
 
-The name's letters come from Oddface in [odd-suite](https://github.com/jasperdevs/odd-suite). `scripts/logo/name.py` turns them into a path.
+These are copies from [odd-suite](https://github.com/jasperdevs/odd-suite): `site/src/tokens.css`, `site/src/fonts/`, `scripts/logo/logo.py`, and `assets/odduninstaller-name.svg`, which its `font/wordmark.py` writes. After a change of the logo, run `scripts/logo/make.py` and make the name again.

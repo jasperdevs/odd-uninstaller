@@ -5,7 +5,7 @@ const backdrops = { downloads: "low", donate: "left", privacy: "peek", missing: 
 
 export function PageHeader({ title, pattern, action, children }: { title: string; pattern: HeaderPattern; action?: ReactNode; children: ReactNode }) {
   return (
-    <header className="page-header">
+    <header className={`page-header ${pattern}`}>
       <Backdrop of={backdrops[pattern]} />
       <div>
         <h1>{title}</h1>

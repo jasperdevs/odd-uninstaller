@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { GitHubIcon } from "./Icons";
 import Logo, { Name } from "./Logo";
+import { usePlayback } from "./Playback";
 import { t, type Key } from "../i18n";
 
 const titles: Record<string, Key> = { "/downloads": "nav.downloads", "/blog": "nav.blog", "/donate": "nav.donate", "/privacy": "foot.privacy" };
@@ -19,6 +20,7 @@ function Brand() {
 export default function Layout() {
   const pathname = useLocation().pathname.replace(/(.)\/$/, "$1");
   const main = useRef<HTMLElement>(null);
+  const { playing, toggle } = usePlayback();
   const [scrolled, setScrolled] = useState(window.scrollY > 8);
 
   useEffect(() => {
@@ -65,6 +67,7 @@ export default function Layout() {
             <Link to="/blog/">{t("nav.blog")}</Link>
             <a href={`${repo}/releases`} target="_blank" rel="noopener noreferrer">{t("foot.changelog")}</a>
             <Link to="/privacy/">{t("foot.privacy")}</Link>
+            <button type="button" onClick={toggle}>{t(playing ? "foot.still" : "foot.move")}</button>
           </div>
         </div>
       </footer>

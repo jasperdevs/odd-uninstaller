@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { systemIcons } from "./Icons";
 import { PlaybackButton, usePlayback } from "./Playback";
-import { HeroBursts } from "./Patterns";
+import { Swept } from "./Patterns";
 import { here, systems, type System } from "../data/systems";
 import { t } from "../i18n";
 
@@ -10,11 +10,11 @@ const files = `${import.meta.env.BASE_URL}assets/site/demo-`;
 /** The step it belongs to, how long it is shown in seconds, and what gets pressed in the end: where that is, in percent. */
 type Scene = { step: 1 | 2 | 3; long: number; at: [number, number]; quiet?: boolean };
 const scenes = (remove: [number, number], clean: [number, number], back: [number, number]): Scene[] => [
-  { step: 1, long: 2.6, at: remove },
-  { step: 2, long: 3.4, at: [66, 62], quiet: true },
-  { step: 2, long: 2.8, at: clean },
-  { step: 3, long: 2.4, at: back },
-  { step: 3, long: 2.8, at: [66, 62], quiet: true },
+  { step: 1, long: 2.2, at: remove },
+  { step: 2, long: 2.8, at: [66, 62], quiet: true },
+  { step: 2, long: 2.2, at: clean },
+  { step: 3, long: 2.2, at: back },
+  { step: 3, long: 2.4, at: [66, 62], quiet: true },
 ];
 const films: Record<System, Scene[]> = {
   Windows: scenes([89.6, 83.6], [81.3, 96.2], [92, 96.2]),
@@ -26,7 +26,7 @@ const films: Record<System, Scene[]> = {
 export default function HeroDemo({ children }: { children: ReactNode }) {
   const { playing, toggle } = usePlayback();
   const [system, setSystem] = useState<System>(here ?? "Windows");
-  const [now, setNow] = useState(playing ? 0 : 2);
+  const [now, setNow] = useState(playing ? 0 : 3);
   const [pressed, setPressed] = useState(false);
   const film = films[system], scene = film[now];
 
@@ -38,9 +38,9 @@ export default function HeroDemo({ children }: { children: ReactNode }) {
   }, [playing, now, film, scene]);
 
   return (
-    <section className={`desktop ${playing ? "" : "paused"}`}>
-      <div className="desktop-scene selected">
-        <HeroBursts />
+    <section className="desktop">
+      <div className="desktop-scene">
+        <Swept />
         <div className="desktop-text on-blue">{children}</div>
         <div className="desktop-screen">
           <div className="demo-looks" role="group" aria-label={t("demo.label")}>

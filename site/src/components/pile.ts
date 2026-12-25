@@ -5,8 +5,6 @@ const GRAVITY = 2400, STEPS = 4, ROUNDS = 3, GRIP = 0.9, FASTEST = 2600;
 
 export class Pile {
   bodies: Body[] = [];
-  held: Body | null = null;
-  hand = { x: 0, y: 0 };
   width = 0;
   height = 0;
 
@@ -19,15 +17,14 @@ export class Pile {
     return this.bodies.filter((body) => Math.hypot(body.x - x, body.y - y) < body.r * 1.25).pop() ?? null;
   }
 
-  /** Throws everything near a point up and away from it. */
-  burst(x: number, y: number, reach: number) {
+  /** A broom that goes past a point, this fast: it takes along what is near, and lifts it a little. */
+  sweep(x: number, y: number, vx: number, vy: number, reach: number) {
     for (const body of this.bodies) {
-      const dx = body.x - x, dy = body.y - y, far = Math.hypot(dx, dy) || 1;
-      if (far > reach) continue;
-      const push = 1300 * (1 - far / reach);
-      body.vx += (dx / far) * push;
-      body.vy += (dy / far) * push * 0.5 - push;
-      body.spin += (dx / far) * 9;
+      const near = 1 - Math.hypot(body.x - x, body.y - y) / reach;
+      if (near <= 0) continue;
+      body.vx += (vx - body.vx) * near;
+      body.vy += (vy - Math.abs(vx) * 0.45 - body.vy) * near;
+      body.spin += (vx / body.r) * near * 0.4;
     }
   }
 
@@ -40,11 +37,6 @@ export class Pile {
         body.fromX = body.x;
         body.fromY = body.y;
         body.fromAngle = body.angle;
-        if (body === this.held) {
-          body.x += (this.hand.x - body.x) * 0.2;
-          body.y += (this.hand.y - body.y) * 0.2;
-          continue;
-        }
         body.vy += GRAVITY * h;
         body.x += body.vx * h;
         body.y += body.vy * h;
@@ -65,43 +57,41 @@ export class Pile {
   }
 
   private separate() {
-    const { bodies, held, width, height } = this;
+    const { bodies, width, height } = this;
     for (let i = 0; i < bodies.length; i++) {
       const a = bodies[i];
       for (let j = i + 1; j < bodies.length; j++) {
         const b = bodies[j], reach = a.r + b.r, dx = b.x - a.x, dy = b.y - a.y;
         if (dx > reach || dx < -reach || dy > reach || dy < -reach) continue;
         const far = Math.hypot(dx, dy) || 0.01;
-        if (far < reach) touch(a, b, dx / far, dy / far, reach - far, a === held ? 0 : 1, b === held ? 0 : 1);
+        if (far < reach) touch(a, b, dx / far, dy / far, reach - far);
       }
-      const free = a === held ? 0 : 1;
-      if (a.y + a.r > height) touch(a, null, 0, 1, a.y + a.r - height, free, 0);
-      if (a.x < a.r) touch(a, null, -1, 0, a.r - a.x, free, 0);
-      if (a.x + a.r > width) touch(a, null, 1, 0, a.x + a.r - width, free, 0);
+      if (a.y + a.r > height) touch(a, null, 0, 1, a.y + a.r - height);
+      if (a.x < a.r) touch(a, null, -1, 0, a.r - a.x);
+      if (a.x + a.r > width) touch(a, null, 1, 0, a.x + a.r - width);
     }
   }
 }
 
 /** Pushes two that overlap apart, and lets them grip each other so they roll. Without a second one it is the floor or a side. */
-function touch(a: Body, b: Body | null, nx: number, ny: number, depth: number, freeA: number, freeB: number) {
-  const free = freeA + freeB;
-  if (!free) return;
+function touch(a: Body, b: Body | null, nx: number, ny: number, depth: number) {
+  const free = b ? 2 : 1;
   const push = depth / free, tx = -ny, ty = nx;
-  a.x -= nx * push * freeA;
-  a.y -= ny * push * freeA;
+  a.x -= nx * push;
+  a.y -= ny * push;
   let slide = (a.x - a.fromX) * tx + (a.y - a.fromY) * ty + (a.angle - a.fromAngle) * a.r;
   if (b) {
-    b.x += nx * push * freeB;
-    b.y += ny * push * freeB;
+    b.x += nx * push;
+    b.y += ny * push;
     slide -= (b.x - b.fromX) * tx + (b.y - b.fromY) * ty - (b.angle - b.fromAngle) * b.r;
   }
   const most = GRIP * depth, hold = Math.max(-most, Math.min(most, slide / (3 * free)));
-  a.x -= tx * hold * freeA;
-  a.y -= ty * hold * freeA;
-  a.angle -= (2 * hold * freeA) / a.r;
+  a.x -= tx * hold;
+  a.y -= ty * hold;
+  a.angle -= (2 * hold) / a.r;
   if (b) {
-    b.x += tx * hold * freeB;
-    b.y += ty * hold * freeB;
-    b.angle -= (2 * hold * freeB) / b.r;
+    b.x += tx * hold;
+    b.y += ty * hold;
+    b.angle -= (2 * hold) / b.r;
   }
 }

@@ -38,50 +38,47 @@ const Panel = ({ children }: { children: ReactNode }) => (
 
 const Large = () => <i><svg viewBox="16 16 480 480"><path d={LOGO} fill="currentColor" fillRule="evenodd" /></svg></i>;
 
-/** A large, faint logo that runs from one part of the home page into the next, behind everything. Now and then it snaps around. */
+/** A large, faint logo that runs from one part of the home page into the next, behind everything. Now and then it sweeps. */
 export const BigLogo = ({ at }: { at: "start" | "into-features" | "into-comparison" | "into-about" }) => <Moving name={`big-logo ${at}`}><Large /></Moving>;
 
 /** The same on the other pages, cut off by an edge. */
 export const Backdrop = ({ of }: { of: "low" | "left" | "peek" | "roll" }) => <Moving name={`backdrop ${of}`}><Large /></Moving>;
 
-/** At the top: two large logos that go off now and then. */
-export const HeroBursts = () => <div className="bursts" aria-hidden="true"><i /><i /></div>;
+/** Behind the first and the last thing the home page says: two large logos, and what sweeps past them now and then. */
+export const Swept = () => <Moving name="swept"><i /><i /><b /></Moving>;
 
-/** At the bottom: rings that go out from the download button. */
-export const Rings = () => <Moving name="rings">{range(5).map((i) => <i key={i} style={wait(i * -1.8)} />)}</Moving>;
+const DIAMOND = "M50 24 76 50 50 76 24 50z";
 
-/**
- * Apps go by one at a time, and each is taken out of the row. Only transforms and opacity move, so that all of it
- * starts over in the same frame, which cannot be seen.
- */
-export function GoneLine() {
-  const middle = 17, app = <svg viewBox="0 0 100 100"><rect width="100" height="100" rx="24" fill={MID} /><path d="M50 24 76 50 50 76 24 50z" fill="#8ea6ff" /></svg>;
+/** A row of apps. They are swept away, and swept back into their places. */
+export function SweptLine() {
+  const row = (app: ReactNode) => <div>{range(27).map((i) => <svg key={i} viewBox="0 0 100 100">{app}</svg>)}</div>;
   return (
-    <Moving name="snap-line">
-      <div className="line">
-        {range(middle * 2 + 2).map((i) => (
-          <span key={i}>{app}{i <= middle + 1 && <span className={i <= middle ? "shot" : "shot next"} />}</span>
-        ))}
-      </div>
-      <b><em /></b>
+    <Moving name="swept-line">
+      {row(<rect x="3" y="3" width="94" height="94" rx="24" {...stroke(MID, 5)} strokeDasharray="13 12" />)}
+      {row(<><rect width="100" height="100" rx="26" fill="#5b7cf2" /><path d={DIAMOND} fill={PALE} /></>)}
+      <b />
     </Moving>
   );
 }
 
-/** About the name: rows of the same frame, until one snaps into the logo and the others make room. */
+const FOLDER = "M-24-15a6 6 0 0 1 6-6h12l7 8h17a6 6 0 0 1 6 6v22a6 6 0 0 1-6 6h-36a6 6 0 0 1-6-6z";
+const OWN = [0, 2, 3, 5];
+
+/** About the name: it goes past rows of folders, and takes only those of the app. */
 export function OddOneOut() {
-  const odd = { x: 4, y: 1 };
+  const across = (i: number) => i * 84 + 56, down = (j: number) => j * 84 + 50, row = 1;
   return (
     <Moving name="odd-one">
       <svg viewBox="0 0 616 352">
         <path fill={BLUE} d="M0 0h616v352H0z" />
-        {range(7).flatMap((i) => range(4).map((j) => {
-          const dx = i - odd.x, dy = j - odd.y, far = Math.hypot(dx, dy), push = 21 / far ** 1.4;
-          const style = { "--x": `${(dx / far) * push}px`, "--y": `${(dy / far) * push}px`, "--turn": `${(dx * 9) / far ** 1.4}deg` } as CSSProperties;
-          return far > 0 && <g key={`${i} ${j}`} transform={`translate(${i * 84 + 56} ${j * 84 + 50})`}><rect className="pushed" style={style} x="-23" y="-19" width="46" height="38" rx="9" fill="none" stroke="#5b7cf2" strokeWidth="9" /></g>;
-        }))}
-        <g transform={`translate(${odd.x * 84 + 56} ${odd.y * 84 + 50})`}><rect className="was-plain" x="-23" y="-19" width="46" height="38" rx="9" fill="none" stroke="#5b7cf2" strokeWidth="9" /></g>
-        <Mark x={odd.x * 84 + 56} y={odd.y * 84 + 50} size={104} className="is-odd" />
+        {range(7).flatMap((i) => range(4).map((j) => (
+          <g key={`${i} ${j}`} transform={`translate(${across(i)} ${down(j)})`}>
+            {j === row && OWN.includes(i)
+              ? <path className={i < 4 ? "taken gone" : "taken"} style={wait((across(i) + 70) / 756 * 3.6)} d={FOLDER} fill={WHITE} />
+              : <path d={FOLDER} fill="#3f63e6" />}
+          </g>
+        )))}
+        <g className="goes-past"><Mark x={across(4)} y={down(row)} size={104} className="leans" outline={BLUE} /></g>
       </svg>
     </Moving>
   );
@@ -120,11 +117,13 @@ const Covering = () => (
   </Panel>
 );
 
-/** A page that is not there: a selection looks everywhere for the one that is missing. */
+/** A page that is not there: something sweeps over all of them, and one is missing. */
 const Searching = () => (
   <Panel>
+    <defs><linearGradient id="light"><stop stopColor="#fff" stopOpacity="0" /><stop offset="1" stopColor="#fff" stopOpacity="0.5" /></linearGradient></defs>
     {range(7).flatMap((i) => range(3).map((j) => !(i === 4 && j === 1) && <Mark key={`${i} ${j}`} x={i * 58 + 36} y={j * 56 + 37} size={42} fill={(i + j) % 2 ? MID : "#8ea6ff"} />))}
-    <g className="search"><path d="M-27-25h54v50h-54z" fill="none" stroke={WHITE} strokeWidth="2.500" />{[[-27, -25], [27, -25], [-27, 25], [27, 25]].map(([x, y]) => <circle key={`${x} ${y}`} cx={x} cy={y} r="4.500" fill={WHITE} />)}</g>
+    <circle className="pulse" cx="268" cy="93" r="20" {...stroke(WHITE, 4)} strokeDasharray="9 8" />
+    <g className="search"><path d="M-90-10H46L0 195h-136z" fill="url(#light)" /></g>
   </Panel>
 );
 

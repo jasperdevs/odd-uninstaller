@@ -35,7 +35,7 @@ function asHtml(s) {
   const list = (items) => `<dl>${items.map(([a, b]) => `<dt>${escape(a)}</dt><dd>${escape(b)}</dd>`).join("")}</dl>`;
   const row = (cells, tag) => `<tr>${cells.map((cell) => `<${tag}>${escape(cell)}</${tag}>`).join("")}</tr>`;
   return `<h1>OddUninstaller: ${escape(s["home.tagline"])}</h1><p>${escape(s["home.desc"])}</p>`
-    + `<p><a href="${base}downloads/">${escape(s[released ? "home.download" : "home.soon"])}</a> <a href="${repo}">GitHub</a></p>`
+    + `<p>${released ? `<a href="${base}downloads/">${escape(s["home.download"])}</a>` : escape(s["home.soon"])} <a href="${repo}">GitHub</a></p>`
     + `<h2>${escape(s["home.everything"])}</h2>${list(features)}<h2>${escape(s["home.good"])}</h2>${list(facts)}`
     + `<h2>${escape(s["home.compare"])}</h2><table>${row(["", ...apps], "th")}${comparison.map((cells) => row(cells, "td")).join("")}</table><p>${escape(s["home.compareNote"])} ${escape(s["home.compareSizes"])}</p>`
     + `<h2>${escape(s["home.questions"])}</h2>${list(questions)}`;
