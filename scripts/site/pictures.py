@@ -62,6 +62,8 @@ PICTURES = {
     "commands": terminal(1040),
 }
 THREE = window("windows-dark-1-apps", 1010, "left:70px;top:70px") + window("linux-dark-1-apps", 1010, "right:70px;top:70px") + window("mac-dark-1-apps", 1100, "left:650px;top:290px")
+BANNER = f"""<svg viewBox="16 16 480 480" style="position:absolute;left:-90px;bottom:-190px;width:560px;rotate:14deg" fill="#1b44d2"><path fill-rule="evenodd" d="{LOGO}"/></svg>
+<svg viewBox="16 16 480 480" style="position:absolute;right:-120px;top:-170px;width:560px;rotate:-14deg" fill="#1b44d2"><path fill-rule="evenodd" d="{LOGO}"/></svg>"""
 SOCIAL = f"""<div style="display:grid;justify-items:center;gap:26px;color:#fff;text-align:center;font:600 40px Onest,'Segoe UI',sans-serif">
 <svg width="940" viewBox="-104 -338 {round(END) + 110} 436" fill="#fff"><g transform="translate(-111 -351) scale(0.8)"><path fill-rule="evenodd" d="{LOGO}"/></g><path fill-rule="evenodd" d="{WORD}"/></svg>
 A free uninstaller for Windows, Mac, and Linux</div>"""
@@ -112,6 +114,7 @@ def main():
             waiting.append(work.submit(take(what, 1200, 800).save, OUT / f"{id}.webp", quality=86, method=5))
         waiting.append(work.submit(take(THREE, 2400, 1240).save, OUT / "all-three.webp", quality=84, method=5))
         take(SOCIAL, 1280, 640).save(OUT / "social.png", optimize=True)
+        take(BANNER + SOCIAL.replace("940", "1240", 1).replace("600 40px", "500 48px").replace('style="display', 'style="position:relative;display'), 1920, 720, back=False).save(ROOT / "assets/readme/banner.webp", quality=88, method=5)
         browser.close()
     for one in waiting:
         one.result()
