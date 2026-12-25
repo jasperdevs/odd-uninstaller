@@ -48,7 +48,7 @@ Beside OddSnap 0.11.0, on 4 machines of GitHub. Each window was opened 6 times.
 | No more memory than OddSnap | 52 to 57 MB | 46 to 48 MB | Not met |
 
 - **The first time:** whichever app comes first on a new machine waits for .NET and the windows of Windows to be read from the disk. In the other order it is the other app. Both need them.
-- **An answer within 100 ms:** that is about once each time the window opens, most likely when the list appears. Later clicks and scrolling were all quicker.
+- **An answer within 100 ms:** this is how long the window took to answer Windows in its first 12 seconds. It was late less than once per opening, most likely when the list appears. Real clicks and scrolling were not measured.
 - **Memory:** it shows 60 apps with their icons at once, and OddSnap opens on a page of settings.
 - The goals are meant for the owner's computer. It was busy with other work all day, so a number from there would say nothing. That is still to be done.
 
