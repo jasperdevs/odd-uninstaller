@@ -64,7 +64,14 @@ public class WindowTests
 
     public static IEnumerable<object[]> Looks => AppThread.Looks.Select(one => new object[] { one.Look, one.Kind, one.Dark });
 
-    private static string Name(string look, bool dark, string page) => $"{look}-{(dark ? "dark" : "light")}-{page}";
+    /// <summary>A picture of the window, once nothing in it moves any more.</summary>
+    private static void Take(Window window, string look, bool dark, string page)
+    {
+        if (Environment.GetEnvironmentVariable("ODDUNINSTALLER_TEST_PICTURES") is { Length: > 0 })
+            for (var time = Stopwatch.StartNew(); time.ElapsedMilliseconds < 300; Thread.Sleep(10))
+                AppThread.Settle();
+        AppThread.Save(window, $"{look}-{(dark ? "dark" : "light")}-{page}");
+    }
 
     private static IEnumerable<T> All<T>(DependencyObject root) where T : DependencyObject
     {
@@ -94,27 +101,30 @@ public class WindowTests
         {
             Assert.Equal(13, window.Apps.Count);
             Until(() => window.Apps.All(app => app.SizeBytes is not null));
-            AppThread.Save(window, Name(look, dark, "1-apps"));
+            Take(window, look, dark, "1-apps");
             var questions = new List<string>();
             window.Answers = (title, _, _) => { questions.Add(title); return true; };
             var going = window.Apps.Single(app => app.Name == "Inkwell");
             _ = window.StartRemovalAsync([going]);
             Until(() => Shows(window, "selected"));
             Assert.Equal(["Remove Inkwell?"], questions);
-            AppThread.Save(window, Name(look, dark, "2-leftovers"));
+            Take(window, look, dark, "2-leftovers");
             // What only has a similar name is shown, and not ticked.
             var boxes = All<CheckBox>(window.RemovalPage).ToList();
             Assert.Contains(boxes, box => box.IsChecked == false);
             Assert.All(boxes.Where(box => System.Windows.Automation.AutomationProperties.GetName(box).Contains("hemes", StringComparison.Ordinal)), box => Assert.False(box.IsChecked));
+            foreach (var scroll in All<ScrollViewer>(window.RemovalPage))
+                scroll.ScrollToEnd();
+            Take(window, look, dark, "13-unsure");
             Click(window, "Remove");
             Until(() => Shows(window, "Done"));
-            AppThread.Save(window, Name(look, dark, "3-done"));
+            Take(window, look, dark, "3-done");
             Until(() => window.Apps.Count == 12);
 
             Click(window, "Put it back");
             Until(() => system.Engine.History.Load().Single().Items.Any(item => item.Restored));
             Until(() => !Shows(window, "Putting it back"));
-            AppThread.Save(window, Name(look, dark, "4-history"));
+            Take(window, look, dark, "4-history");
         }
         finally { window.Close(); }
     });
@@ -126,22 +136,27 @@ public class WindowTests
         var window = Open(system, kind, dark);
         try
         {
+            Until(() => window.Apps.All(app => app.SizeBytes is not null));
+            window.SearchBox.Text = "in";
+            Take(window, look, dark, "12-search");
+            window.SearchBox.Text = "";
+            AppThread.Settle();
             window.List.Tick(window.Apps[2].Id, true);
             window.List.Tick(window.Apps[4].Id, true);
-            AppThread.Save(window, Name(look, dark, "5-selected"));
+            Take(window, look, dark, "5-selected");
             window.SettingsTab.IsChecked = true;
-            AppThread.Save(window, Name(look, dark, "6-settings"));
+            Take(window, look, dark, "6-settings");
             window.AboutTab.IsChecked = true;
-            AppThread.Save(window, Name(look, dark, "7-about"));
+            Take(window, look, dark, "7-about");
         }
         finally { window.Close(); }
 
         window = Open(system, kind, dark, width: 520, height: 560);
         try
         {
-            AppThread.Save(window, Name(look, dark, "8-narrow"));
+            Take(window, look, dark, "8-narrow");
             window.SearchBox.Text = "zzz";
-            AppThread.Save(window, Name(look, dark, "9-nothing"));
+            Take(window, look, dark, "9-nothing");
             Assert.True(Shows(window, "No app has this name."));
         }
         finally { window.Close(); }
@@ -161,12 +176,12 @@ public class WindowTests
             window.Answers = (_, _, _) => true;
             _ = window.StartRemovalAsync([.. window.Apps.Where(app => app.Name is "Inkwell" or "Sundial")]);
             Until(() => Shows(window, "They are still installed"));
-            AppThread.Save(window, Name(look, dark, "10-problems"));
+            Take(window, look, dark, "10-problems");
             Click(window, "Remove it anyway");
             Until(() => Shows(window, "left out"));
             Click(window, "Continue");
             Until(() => Shows(window, "selected"));
-            AppThread.Save(window, Name(look, dark, "11-anyway"));
+            Take(window, look, dark, "11-anyway");
             Click(window, "Remove");
             Until(() => Shows(window, "Done"));
             Assert.False(Directory.Exists(system.At("Program Files/Inkwell")));

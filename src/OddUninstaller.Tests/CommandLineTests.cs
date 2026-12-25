@@ -33,6 +33,22 @@ public class CommandLineTests
         Assert.Equal(1, (await Run(demo, "", "undo", "--yes")).Code);
     }
 
+    /// <summary>What a terminal shows, for the picture of it on the website.</summary>
+    [Fact]
+    public async Task ShowsWhatBelongsToAnApp()
+    {
+        using var demo = Demo.Create(SystemKind.Windows);
+        var (_, text) = await Run(demo, "", "leftovers", "Inkwell");
+        Assert.Contains("[x]", text);
+        Assert.Contains("[ ]", text);
+        if (Environment.GetEnvironmentVariable("ODDUNINSTALLER_TEST_PICTURES") is { Length: > 0 } folder)
+        {
+            Directory.CreateDirectory(folder);
+            var shown = text.Split('\n').Select(line => line.IndexOf(demo.Folder, StringComparison.OrdinalIgnoreCase) is >= 0 and var at ? line[..at] + Demo.Shown(demo, line[at..]) : line);
+            await File.WriteAllTextAsync(Path.Combine(folder, "commands.txt"), string.Join('\n', shown));
+        }
+    }
+
     [Fact]
     public async Task ChangesNothingWithoutAYes()
     {
