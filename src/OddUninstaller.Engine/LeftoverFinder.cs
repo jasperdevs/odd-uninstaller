@@ -1,0 +1,477 @@
+using OddUninstaller.Engine.Linux;
+using OddUninstaller.Engine.Mac;
+using OddUninstaller.Engine.Windows;
+
+namespace OddUninstaller.Engine;
+
+/// <summary>
+/// Looks for what an app left behind. It only looks in the places where apps keep things, compares whole names, and
+/// passes over everything that could also belong to an app that is still there.
+/// </summary>
+public sealed class LeftoverFinder(Computer computer, Footprint footprint, IReadOnlyList<InstalledApp> others)
+{
+    private readonly SystemPaths _paths = computer.Paths;
+    private readonly Protection _protection = computer.Protection;
+    private readonly InstalledApp _app = footprint.App;
+    private readonly List<Leftover> _found = [];
+    /// <summary>
+    /// How much it says that something opens a program from the folder of the app. A folder like D:\Games may have had
+    /// other things in it that nobody registered.
+    /// </summary>
+    private Confidence _inFolder = Confidence.Sure;
+
+    /// <summary>What people make themselves. A folder with these in it is never ticked.</summary>
+    private static readonly HashSet<string> Documents = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".odt", ".ods", ".odp", ".pages", ".numbers", ".key", ".rtf", ".psd", ".ai", ".indd", ".xcf", ".kra", ".blend", ".dwg", ".sketch", ".fig", ".prproj", ".aep", ".als", ".flp", ".raw", ".cr2", ".nef", ".heic", ".mov", ".kdbx",
+    };
+
+    private static readonly HashSet<string> OwnFolders = new(StringComparer.OrdinalIgnoreCase) { "saves", "savegames", "savedgames", "saved games", "worlds", "projects", "my projects", "documents", "my documents", "backups", "vaults", "recordings", "screenshots", "exports" };
+
+    public async Task<IReadOnlyList<Leftover>> FindAsync(CancellationToken stop)
+    {
+        await Task.Run(async () =>
+        {
+            switch (computer.Kind)
+            {
+                case SystemKind.Windows: await WindowsAsync(stop).ConfigureAwait(false); break;
+                case SystemKind.Mac: await MacAsync(stop).ConfigureAwait(false); break;
+                default: await LinuxAsync(stop).ConfigureAwait(false); break;
+            }
+        }, stop).ConfigureAwait(false);
+
+        // What is inside of something else that is listed goes with it.
+        var folders = _found.Where(one => one.Kind == LeftoverKind.Folder).ToList();
+        var list = _found.Where(one => !(one.Kind is LeftoverKind.Folder or LeftoverKind.File or LeftoverKind.Shortcut && folders.Any(folder => folder.Confidence >= one.Confidence && _protection.IsInside(one.Path, folder.Path)))).ToList();
+        for (int i = 0; i < list.Count; i++)
+            if (list[i].Kind is LeftoverKind.Folder or LeftoverKind.File)
+                list[i] = list[i] with { SizeBytes = Files.Size(list[i].Path, stop) };
+        return [.. list.OrderByDescending(one => one.Confidence).ThenBy(one => one.Kind).ThenByDescending(one => one.SizeBytes ?? 0).ThenBy(one => one.Path, StringComparer.OrdinalIgnoreCase)];
+    }
+
+    private void Add(LeftoverKind kind, string path, Confidence confidence, string reason, bool admin = false, string? detail = null)
+    {
+        if (kind is LeftoverKind.Folder or LeftoverKind.File or LeftoverKind.Shortcut or LeftoverKind.StartupEntry && !path.StartsWith("HK", StringComparison.Ordinal))
+        {
+            if (!Files.Exists(path) || _protection.Refuse(path) is not null || _protection.RefuseBecauseOf(path, others) is not null)
+                return;
+            if (kind == LeftoverKind.Folder && confidence == Confidence.Sure && !Files.IsLink(path) && HasOwnFiles(path))
+                (confidence, reason) = (Confidence.Likely, reason + " There may be files of yours in it.");
+        }
+
+        int same = _found.FindIndex(one => _protection.IsSame(one.Path, path) && one.Kind == kind);
+        var leftover = new Leftover { Kind = kind, Path = path, Confidence = confidence, Reason = reason, NeedsAdmin = admin, Detail = detail };
+        if (same < 0)
+            _found.Add(leftover);
+        else if (_found[same].Confidence < confidence)
+            _found[same] = leftover;
+    }
+
+    private static bool HasOwnFiles(string folder)
+    {
+        foreach (var child in Files.Folders(folder))
+            if (OwnFolders.Contains(Path.GetFileName(child)) && !Files.IsEmptyFolder(child))
+                return true;
+        return Files.AllFiles(folder, limit: 20_000).Any(file => Documents.Contains(file.Extension));
+    }
+
+    private string? ClaimedBy(string name) => others.FirstOrDefault(other => Footprint.Claims(other, name))?.Name;
+
+    private bool OthersOfPublisher => Names.PublisherKey(_app.Publisher) is { Length: > 0 } publisher && others.Any(other => Names.PublisherKey(other.Publisher) == publisher);
+
+    /// <summary>How sure it is that something of this name is the app's, or null when it is not.</summary>
+    internal (Confidence Confidence, string Reason)? Rate(string name)
+    {
+        string key = Names.AppKey(name);
+        if (key.Length == 0 || ClaimedBy(name) is not null)
+            return null;
+        bool shared = Protection.IsSharedName(name);
+        if (footprint.Names.Any(one => Names.AppKey(one) == key))
+        {
+            if (shared || !Names.IsDistinctive(name))
+                return (Confidence.Unsure, "It has the name of the app, but other apps could use that name too.");
+            if (key == Names.PublisherKey(_app.Publisher) && OthersOfPublisher)
+                return (Confidence.Unsure, "It has the name of the app and of its publisher, who has other apps here.");
+            if (others.Any(other => Names.BeginsWithWords(Names.WithoutVersion(other.Name), footprint.Names[0])))
+                return (Confidence.Likely, "It has the name of the app, but another app here is called almost the same.");
+            return (Confidence.Sure, "It has exactly the name of the app, and no other app here is called that.");
+        }
+
+        if (shared || IsPublisher(name))
+            return null;
+        if (footprint.Aliases.Any(one => Names.AppKey(one) == key))
+        {
+            if (!Names.IsDistinctive(name))
+                return (Confidence.Unsure, "It is called like a part of the app, but other apps could use that name too.");
+            // On Linux the package and the program are what settings are named after.
+            return computer.Kind == SystemKind.Linux ? (Confidence.Sure, "It has the name of the app's package or program, and no other app here is called that.") : (Confidence.Likely, "It is called like a part of the app.");
+        }
+
+        if (Names.IsDistinctive(footprint.Names[0]) && Names.BeginsWithWords(name, footprint.Names[0]))
+            return (Confidence.Unsure, "Its name begins with the name of the app. It could be another app.");
+        return null;
+    }
+
+    /// <summary>Folders in a place where every app has one: by its name, or in the folder of its publisher.</summary>
+    private void Shelf(string shelf, bool admin = false, bool publishers = true)
+    {
+        foreach (var folder in Files.Folders(shelf))
+        {
+            string name = Path.GetFileName(folder);
+            if (Rate(name) is { } rated)
+                Add(LeftoverKind.Folder, folder, rated.Confidence, rated.Reason, admin);
+            if (publishers && IsPublisher(name) && !Files.IsLink(folder))
+                foreach (var inner in Files.Folders(folder))
+                    if (RateInsidePublisher(Path.GetFileName(inner)) is { } inside)
+                        Add(LeftoverKind.Folder, inner, inside.Confidence, inside.Reason, admin);
+        }
+    }
+
+    private bool IsPublisher(string name) => Names.PublisherKey(_app.Publisher) is { Length: > 1 } publisher && (Names.PublisherKey(name) == publisher || Names.Key(name) == publisher);
+
+    private (Confidence Confidence, string Reason)? RateInsidePublisher(string name)
+    {
+        string key = Names.AppKey(name);
+        if (key.Length == 0 || ClaimedBy(name) is not null)
+            return null;
+        if (others.Any(other => Names.PublisherKey(other.Publisher) == Names.PublisherKey(_app.Publisher) && Footprint.Of(other).NameInsidePublisher is { } theirs && Names.AppKey(theirs) == key))
+            return null;
+        if (footprint.Names.Any(one => Names.AppKey(one) == key) || footprint.NameInsidePublisher is { } short_ && Names.AppKey(short_) == key)
+            return (Confidence.Sure, $"It has the name of the app, in the folder of its publisher.");
+        return footprint.Aliases.Any(one => Names.AppKey(one) == key) ? (Confidence.Likely, "It is called like a part of the app, in the folder of its publisher.") : null;
+    }
+
+    // Windows
+
+    private async Task WindowsAsync(CancellationToken stop)
+    {
+        string? folder = _app.Location;
+        bool IsInApp(string? path) => folder is not null && path is not null && _app.Source != AppSource.Store && InFolder(path, folder);
+        string local = _paths.LocalAppData;
+
+        if (_app.Source == AppSource.Store)
+        {
+            if (_app.SystemName is { } family)
+                Add(LeftoverKind.Folder, Path.Combine(local, "Packages", family), Confidence.Sure, "Windows keeps the data of this app in it.");
+        }
+        else
+        {
+            InstallFolder(folder, folder is not null && (_protection.IsInside(folder, _paths.ProgramFiles) || _protection.IsInside(folder, _paths.ProgramFilesX86) || _protection.IsInside(folder, _paths.ProgramData)));
+            if (_app.Source == AppSource.Scoop && _app.SystemName is { } scoop && folder is not null)
+                Add(LeftoverKind.Folder, Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(folder))!, "persist", scoop), Confidence.Sure, "Scoop keeps the data of this app in it.");
+            Shelf(_paths.RoamingAppData);
+            Shelf(local);
+            Shelf(_paths.LocalLowAppData);
+            Shelf(Path.Combine(local, "Programs"), publishers: false);
+            Shelf(_paths.ProgramData, admin: true);
+            Shelf(_paths.ProgramFiles, admin: true);
+            Shelf(_paths.ProgramFilesX86, admin: true);
+        }
+
+        stop.ThrowIfCancellationRequested();
+        Shortcuts(IsInApp);
+        if (_app.Source == AppSource.Store)
+            return;
+        RegistryKeys(IsInApp);
+        stop.ThrowIfCancellationRequested();
+        Services(IsInApp);
+        if (folder is not null)
+            foreach (var task in await ScheduledTasks.ListAsync(computer.Commands, stop).ConfigureAwait(false))
+                if (task.Programs.Any(IsInApp))
+                    Add(LeftoverKind.ScheduledTask, task.Name, _inFolder, "It starts a program from the folder of the app.", admin: true);
+    }
+
+    /// <summary>Whether a path as Windows writes it is in the folder of the app. Shared folders never count as one.</summary>
+    private bool InFolder(string path, string folder)
+    {
+        try
+        {
+            path = Environment.ExpandEnvironmentVariables(path);
+            return Path.IsPathFullyQualified(path) && _protection.IsInside(Path.GetFullPath(path), folder) && _protection.RefuseBecauseOf(folder, others) is null;
+        }
+        catch (ArgumentException) { return false; }
+    }
+
+    private void InstallFolder(string? folder, bool admin)
+    {
+        if (folder is null)
+            return;
+        bool fits = _app.Source is AppSource.Scoop or AppSource.Portable || WindowsApps.NameFits(Path.GetFileName(folder), _app.Name, _app.Publisher) || footprint.Aliases.Any(alias => Names.Same(alias, Path.GetFileName(folder)) && Names.IsDistinctive(alias));
+        _inFolder = fits ? Confidence.Sure : Confidence.Likely;
+        Add(LeftoverKind.Folder, folder, _inFolder, fits ? "The app was installed in it." : "The app was installed in it, but the folder has another name.", admin);
+    }
+
+    private void Shortcuts(Func<string?, bool> isInApp)
+    {
+        foreach (var (root, admin, deep) in new[]
+                 {
+                     (Path.Combine(_paths.StartMenu, "Programs"), false, true), (Path.Combine(_paths.CommonStartMenu, "Programs"), true, true),
+                     (_paths.Desktop, false, false), (_paths.CommonDesktop, true, false),
+                     (Path.Combine(_paths.RoamingAppData, "Microsoft", "Internet Explorer", "Quick Launch", "User Pinned", "TaskBar"), false, false),
+                 })
+        {
+            if (root.Length == 0)
+                continue;
+            foreach (var file in deep ? Files.AllFiles(root, limit: 5000).Select(file => file.FullName) : Files.FilesIn(root))
+                if (file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) && isInApp(ShortcutFile.Target(file)))
+                {
+                    bool starts = Path.GetFileName(Path.GetDirectoryName(file)) == "Startup";
+                    Add(starts ? LeftoverKind.StartupEntry : LeftoverKind.Shortcut, file, _inFolder, starts ? "It opens the app when you sign in." : "It opens a program from the folder of the app.", admin);
+                }
+
+            if (deep)
+                foreach (var folder in Files.Folders(root))
+                    if (Rate(Path.GetFileName(folder)) is { Confidence: Confidence.Sure } && Files.AllFiles(folder).All(file => _found.Any(one => _protection.IsSame(one.Path, file.FullName))))
+                        Add(LeftoverKind.Folder, folder, Confidence.Sure, "It is the folder of the app in the Start menu.", admin);
+        }
+    }
+
+    private void RegistryKeys(Func<string?, bool> isInApp)
+    {
+        var registry = computer.Registry;
+        void Key(string key, Confidence confidence, string reason)
+        {
+            if (registry.KeyExists(key) && _protection.RefuseKey(key) is null)
+                Add(LeftoverKind.RegistryKey, key, confidence, reason, admin: !key.StartsWith("HKCU", StringComparison.Ordinal));
+        }
+
+        string? Program(string? command) => UninstallCommand.Split(command, File.Exists)?.Program;
+
+        // Its entry in the list of installed apps, when the uninstaller did not take it along.
+        if (_app.RegistryKey is { } own)
+            Key(own, Confidence.Sure, "It is what shows the app in the list of installed apps.");
+
+        foreach (var (root, publishers) in new[] { (@"HKCU\Software", true), (@"HKLM\Software", true), (@"HKLM32\Software", true) })
+            foreach (var name in registry.SubKeys(root))
+            {
+                if (Rate(name) is { } rated)
+                    Key($@"{root}\{name}", rated.Confidence, rated.Reason);
+                if (publishers && IsPublisher(name))
+                    foreach (var inner in registry.SubKeys($@"{root}\{name}"))
+                        if (RateInsidePublisher(inner) is { } inside)
+                            Key($@"{root}\{name}\{inner}", inside.Confidence, inside.Reason);
+            }
+
+        foreach (var hive in (string[])["HKCU", "HKLM", "HKLM32"])
+        {
+            string current = hive + @"\Software\Microsoft\Windows\CurrentVersion\";
+            foreach (var name in registry.SubKeys(current + "App Paths"))
+                if (isInApp(registry.Text($@"{current}App Paths\{name}", "")?.Trim('"')))
+                    Key($@"{current}App Paths\{name}", _inFolder, "It leads to a program from the folder of the app.");
+            foreach (var run in (string[])["Run", "RunOnce"])
+                foreach (var value in registry.Values(current + run))
+                    if (value.Name.Length > 0 && value.Data is string command && isInApp(Program(command)))
+                        Add(LeftoverKind.StartupEntry, $"{current}{run}::{value.Name}", _inFolder, "It starts a program from the folder of the app when you sign in.", admin: hive != "HKCU");
+        }
+
+        foreach (var hive in (string[])["HKCU", "HKLM"])
+        {
+            string classes = hive + @"\Software\Classes";
+            bool Opens(string key)
+            {
+                foreach (var verb in (string[])["open", "edit", "play"])
+                    if (registry.Text($@"{key}\shell\{verb}\command", "") is { } command)
+                        return isInApp(Program(command));
+                return false;
+            }
+
+            if (_app.Location is null)
+                continue;
+            foreach (var name in registry.SubKeys(classes + @"\Applications"))
+                if (Opens($@"{classes}\Applications\{name}"))
+                    Key($@"{classes}\Applications\{name}", _inFolder, "It opens files with a program from the folder of the app.");
+            foreach (var name in registry.SubKeys(classes))
+                if (!name.StartsWith('.') && Opens($@"{classes}\{name}"))
+                    Key($@"{classes}\{name}", _inFolder, "It opens files or links with a program from the folder of the app.");
+        }
+
+        const string firewall = @"HKLM\SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\FirewallRules";
+        if (_app.Location is not null)
+            foreach (var rule in registry.Values(firewall))
+                if (rule.Data is string text && text.Split('|').FirstOrDefault(part => part.StartsWith("App=", StringComparison.OrdinalIgnoreCase)) is { } program && isInApp(program[4..]))
+                    Add(LeftoverKind.RegistryValue, $"{firewall}::{rule.Name}", _inFolder, "It is a firewall rule for a program from the folder of the app.", admin: true);
+    }
+
+    private void Services(Func<string?, bool> isInApp)
+    {
+        const string services = @"HKLM\SYSTEM\CurrentControlSet\Services";
+        if (_app.Location is null)
+            return;
+        foreach (var name in computer.Registry.SubKeys(services))
+            if (computer.Registry.Text($@"{services}\{name}", "ImagePath") is { Length: > 0 } image)
+            {
+                string path = image.StartsWith(@"\??\", StringComparison.Ordinal) ? image[4..] : image;
+                if (isInApp(UninstallCommand.Split(path, File.Exists)?.Program))
+                    Add(LeftoverKind.Service, name, _inFolder, "It runs a program from the folder of the app in the background.", admin: true);
+            }
+    }
+
+    // macOS
+
+    private async Task MacAsync(CancellationToken stop)
+    {
+        string library = _paths.Library, shared = _paths.InRoot("/Library");
+        string? id = _app.SystemName;
+        if (_app.Source == AppSource.BrewFormula)
+            return;
+
+        // With force, the app itself.
+        if (_app.Location is { } bundle && bundle.EndsWith(".app", StringComparison.OrdinalIgnoreCase))
+            Add(LeftoverKind.Folder, bundle, Confidence.Sure, "It is the app itself.");
+
+        foreach (var pattern in footprint.Known)
+            foreach (var path in Expand(pattern))
+                if (!others.Any(other => other.SystemName is { Length: > 5 } theirs && Path.GetFileName(path).Contains(theirs, StringComparison.OrdinalIgnoreCase)) && (Rated(Path.GetFileName(path)) is not null || pattern.IndexOf('*') < 0))
+                    Add(Directory.Exists(path) ? LeftoverKind.Folder : LeftoverKind.File, path, Confidence.Sure, "Homebrew lists it as left behind by this app.", admin: _protection.IsInside(path, shared));
+
+        if (id is { Length: > 3 } && id.Contains('.') && !others.Any(other => string.Equals(other.SystemName, id, StringComparison.OrdinalIgnoreCase)))
+        {
+            foreach (var place in (string[])["Application Support", "Caches", "Preferences", "Preferences/ByHost", "Containers", "Application Scripts", "HTTPStorages", "WebKit", "Saved Application State", "LaunchAgents", "Logs", "Cookies"])
+                ById(Path.Combine(library, place), id, admin: false);
+            ById(Path.Combine(library, "Group Containers"), id, admin: false, group: true);
+            foreach (var place in (string[])["Application Support", "Caches", "Preferences", "LaunchAgents", "LaunchDaemons", "PrivilegedHelperTools", "Logs"])
+                ById(Path.Combine(shared, place), id, admin: true);
+        }
+
+        foreach (var group in footprint.Groups)
+            if (group.Length > 3)
+                Add(LeftoverKind.Folder, Path.Combine(library, "Group Containers", group), Confidence.Likely, "The app shares data with other apps of its maker in it.");
+
+        foreach (var place in (string[])["Application Support", "Caches", "Logs"])
+        {
+            Shelf(Path.Combine(library, place), publishers: false);
+            Shelf(Path.Combine(shared, place), admin: true, publishers: false);
+        }
+
+        stop.ThrowIfCancellationRequested();
+        if (_app.Location is { } app)
+            foreach (var (folder, admin) in new[] { (Path.Combine(library, "LaunchAgents"), false), (Path.Combine(shared, "LaunchAgents"), true), (Path.Combine(shared, "LaunchDaemons"), true) })
+                foreach (var file in Files.FilesIn(folder))
+                    if (file.EndsWith(".plist", StringComparison.OrdinalIgnoreCase) && PropertyList.Read(file) is { } job
+                        && (job.Text("Program") ?? (job.TryGetValue("ProgramArguments", out var words) && words is List<object> { Count: > 0 } list ? list[0] as string : null)) is { } program && _protection.IsInside(program, app))
+                        Add(LeftoverKind.StartupEntry, file, Confidence.Sure, "It starts a program from inside of the app.", admin);
+        await Task.CompletedTask.ConfigureAwait(false);
+    }
+
+    private object? Rated(string name) => _app.SystemName is { } id && name.Contains(id, StringComparison.OrdinalIgnoreCase) ? this : Rate(name) is { Confidence: Confidence.Sure } sure ? sure : null;
+
+    /// <summary>What is named by the identifier of the app, which no two apps have.</summary>
+    private void ById(string place, string id, bool admin, bool group = false)
+    {
+        // com.foo.app and com.foo.app.helper, but not com.foo.application or another app that is com.foo.app.beta.
+        bool Mine(string name)
+        {
+            if (group)
+            {
+                // TEAM123456.com.foo.app or group.com.foo.app
+                int dot = name.IndexOf('.');
+                if (dot > 0 && (name[..dot] == "group" || name[..dot].Length == 10 && name[..dot].All(char.IsLetterOrDigit)))
+                    name = name[(dot + 1)..];
+            }
+
+            if (!name.StartsWith(id, StringComparison.OrdinalIgnoreCase) || name.Length > id.Length && name[id.Length] != '.')
+                return false;
+            return !others.Any(other => other.SystemName is { } theirs && theirs.Length > id.Length && theirs.StartsWith(id + ".", StringComparison.OrdinalIgnoreCase) && (name.Equals(theirs, StringComparison.OrdinalIgnoreCase) || name.StartsWith(theirs + ".", StringComparison.OrdinalIgnoreCase)));
+        }
+
+        bool starts = Path.GetFileName(place) is "LaunchAgents" or "LaunchDaemons";
+        foreach (var folder in Files.Folders(place))
+            if (Mine(Path.GetFileName(folder)))
+                Add(LeftoverKind.Folder, folder, Confidence.Sure, "It has the identifier of the app, which no other app has.", admin);
+        foreach (var file in Files.FilesIn(place))
+            if (Mine(Path.GetFileName(file)))
+                Add(starts ? LeftoverKind.StartupEntry : LeftoverKind.File, file, Confidence.Sure, "It has the identifier of the app, which no other app has.", admin);
+    }
+
+    /// <summary>"~/Library/Caches/com.foo.*" as the paths that are there. Only the last part may have a star.</summary>
+    internal IEnumerable<string> Expand(string pattern)
+    {
+        if (pattern.StartsWith("~/", StringComparison.Ordinal))
+            pattern = Path.Combine(_paths.Home, pattern[2..]);
+        else if (pattern.StartsWith('/'))
+            pattern = _paths.InRoot(pattern);
+        else
+            yield break;
+        pattern = Path.GetFullPath(pattern);
+        string folder = Path.GetDirectoryName(pattern)!, name = Path.GetFileName(pattern);
+        if (folder.Contains('*') || name.Trim('*').Length < 4)
+            yield break;
+        if (!name.Contains('*'))
+        {
+            yield return pattern;
+            yield break;
+        }
+
+        foreach (var item in Files.Folders(folder).Concat(Files.FilesIn(folder)))
+            if (System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(name, Path.GetFileName(item), ignoreCase: false))
+                yield return item;
+    }
+
+    // Linux
+
+    private async Task LinuxAsync(CancellationToken stop)
+    {
+        string home = _paths.Home;
+        switch (_app.Source)
+        {
+            case AppSource.Flatpak:
+                if (!others.Any(other => other.Source == AppSource.Flatpak && other.SystemName == _app.SystemName))
+                    Add(LeftoverKind.Folder, Path.Combine(home, ".var", "app", _app.SystemName!), Confidence.Sure, "Flatpak keeps the data of this app in it.");
+                break;
+            case AppSource.Snap:
+                Add(LeftoverKind.Folder, Path.Combine(home, "snap", _app.SystemName!), Confidence.Sure, "Snap keeps the data of this app in it.");
+                break;
+            case AppSource.AppImage:
+                Add(LeftoverKind.File, _app.Location!, Confidence.Sure, "It is the app itself.");
+                foreach (var file in Files.FilesIn(Path.Combine(_paths.DataHome, "applications")))
+                    if (file.EndsWith(".desktop", StringComparison.Ordinal) && DesktopEntry.Read(file)?.Program == _app.Location)
+                        Add(LeftoverKind.Shortcut, file, Confidence.Sure, "It opens the app from the menu.");
+                break;
+            case AppSource.Package when _app.Manager == "apt":
+                // "rc" is removed with its settings still there.
+                var state = await computer.Commands.RunAsync("dpkg-query", ["-W", "-f", "${db:Status-Status}", _app.SystemName!], stop).ConfigureAwait(false);
+                if (state.Output.Trim() == "config-files")
+                    Add(LeftoverKind.PackageSettings, _app.SystemName!, Confidence.Sure, "The package manager kept the settings of the app for the whole computer.", admin: true, detail: "apt");
+                break;
+        }
+
+        // Flatpak and Snap keep everything of an app in one place.
+        if (_app.Source is AppSource.Flatpak or AppSource.Snap)
+            return;
+        Shelf(_paths.ConfigHome, publishers: false);
+        Shelf(_paths.DataHome, publishers: false);
+        Shelf(_paths.CacheHome, publishers: false);
+        Shelf(Path.Combine(home, ".local", "state"), publishers: false);
+        foreach (var file in Files.FilesIn(_paths.ConfigHome))
+            if (Path.GetFileName(file) is var name && (name.EndsWith("rc", StringComparison.Ordinal) || name.EndsWith(".conf", StringComparison.Ordinal)) && Rate(name.EndsWith(".conf", StringComparison.Ordinal) ? name[..^5] : name[..^2]) is { Confidence: Confidence.Sure } rated)
+                Add(LeftoverKind.File, file, rated.Confidence, rated.Reason);
+        foreach (var folder in Files.Folders(home))
+            if (Path.GetFileName(folder) is ['.', _, _, _, ..] name && Rate(name[1..]) is { } rated)
+                Add(LeftoverKind.Folder, folder, rated.Confidence == Confidence.Sure ? Confidence.Likely : rated.Confidence, rated.Reason);
+
+        foreach (var file in Files.FilesIn(Path.Combine(_paths.ConfigHome, "autostart")))
+            if (file.EndsWith(".desktop", StringComparison.Ordinal) && DesktopEntry.Read(file)?.Program is { } program && IsProgram(program))
+                Add(LeftoverKind.StartupEntry, file, Confidence.Sure, "It starts the app when you sign in.");
+        foreach (var file in Files.FilesIn(Path.Combine(_paths.ConfigHome, "systemd", "user")))
+            if (file.EndsWith(".service", StringComparison.Ordinal) && ServiceProgram(file) is { } program && IsProgram(program))
+                Add(LeftoverKind.StartupEntry, file, Confidence.Sure, "It runs the app in the background.");
+    }
+
+    /// <summary>Whether this command is the app's: only when it no longer exists, or it is the AppImage itself.</summary>
+    private bool IsProgram(string program)
+    {
+        if (_app.Source == AppSource.AppImage)
+            return program == _app.Location;
+        string name = Path.GetFileName(program);
+        return footprint.Aliases.Contains(name, StringComparer.Ordinal) && ClaimedBy(name) is null && !File.Exists(_paths.InRoot(program.StartsWith('/') ? program : "/usr/bin/" + program));
+    }
+
+    private static string? ServiceProgram(string file)
+    {
+        try
+        {
+            return File.ReadLines(file).Where(line => line.StartsWith("ExecStart=", StringComparison.Ordinal)).Select(line => DesktopEntry.Words(line[10..].TrimStart('-', '@', '+', '!', ':')).FirstOrDefault()).FirstOrDefault();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
+}

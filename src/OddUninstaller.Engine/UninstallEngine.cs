@@ -1,0 +1,386 @@
+using System.Diagnostics;
+using OddUninstaller.Engine.Linux;
+using OddUninstaller.Engine.Mac;
+using OddUninstaller.Engine.Windows;
+
+namespace OddUninstaller.Engine;
+
+/// <summary>
+/// The whole job from the list to the undo. The window and the command line call this and nothing below it.
+/// </summary>
+public sealed class UninstallEngine
+{
+    private readonly Computer _computer;
+    private readonly IStoreApps? _store;
+    private readonly IElevation _elevation;
+    private readonly IAppSource _source;
+    private readonly WindowsApps? _windows;
+    private readonly MacApps? _mac;
+    private readonly LinuxApps? _linux;
+
+    public UninstallEngine(Computer computer, IStoreApps? store = null, IElevation? elevation = null)
+    {
+        _computer = computer;
+        _store = store;
+        _elevation = elevation ?? (computer.Kind switch { SystemKind.Windows => new WindowsElevation(), SystemKind.Mac => new MacElevation(computer), _ => new LinuxElevation(computer) });
+        _source = computer.Kind switch
+        {
+            SystemKind.Windows => _windows = new WindowsApps(computer, store),
+            SystemKind.Mac => _mac = new MacApps(computer),
+            _ => _linux = new LinuxApps(computer),
+        };
+        History = new History(computer.Paths.Data);
+    }
+
+    public History History { get; }
+    public Computer Computer => _computer;
+
+    /// <summary>Everything that is installed, by name.</summary>
+    public async Task<IReadOnlyList<InstalledApp>> ListAsync(CancellationToken stop = default)
+    {
+        var apps = await _source.ListAsync(stop).ConfigureAwait(false);
+        return [.. apps.Select(NotItself).OrderBy(app => app.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(app => app.Version)];
+    }
+
+    private static InstalledApp NotItself(InstalledApp app) =>
+        app.ProtectedBecause is null && Names.AppKey(app.Name) == "odduninstaller" ? app with { ProtectedBecause = "You are using it right now." } : app;
+
+    /// <summary>The size of an app that the system does not know, by adding up its files.</summary>
+    public Task<long?> MeasureAsync(InstalledApp app, CancellationToken stop) => app.Location is null ? Task.FromResult<long?>(null) : Task.Run(() => Files.Size(app.Location, stop), stop);
+
+    /// <summary>
+    /// An app that somebody dropped on the window: a .app, an AppImage, a program, or a folder with one in it. Null when
+    /// it is not one.
+    /// </summary>
+    public InstalledApp? FromPath(string path, IReadOnlyList<InstalledApp> installed)
+    {
+        path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        if (_computer.Kind == SystemKind.Windows && path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+            path = ShortcutFile.Target(path) ?? path;
+        if (installed.FirstOrDefault(app => app.Location is { } place && (_computer.Protection.IsSame(place, path) || app.Source != AppSource.AppImage && _computer.Protection.IsInside(path, place))) is { } known)
+            return known;
+        switch (_computer.Kind)
+        {
+            case SystemKind.Mac:
+                return path.EndsWith(".app", StringComparison.OrdinalIgnoreCase) && Directory.Exists(path) && _computer.Protection.Refuse(path) is null ? _mac!.Read(path) : null;
+            case SystemKind.Linux:
+                return path.EndsWith(".AppImage", StringComparison.OrdinalIgnoreCase) && File.Exists(path) ? LinuxApps.ReadAppImage(path) : null;
+        }
+
+        string? folder = File.Exists(path) && path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? Path.GetDirectoryName(path) : Directory.Exists(path) ? path : null;
+        if (folder is null || Files.IsLink(folder) || _computer.Protection.Refuse(folder) is not null || _computer.Protection.RefuseBecauseOf(folder, installed) is not null)
+            return null;
+        var programs = WindowsApps.ProgramsIn(folder);
+        if (programs.Count == 0)
+            return null;
+        string main = File.Exists(path) ? path : Files.FilesIn(folder).Where(file => file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)).MaxBy(file => new FileInfo(file).Length) ?? "";
+        FileVersionInfo? info = null;
+        try { info = main.Length > 0 ? FileVersionInfo.GetVersionInfo(main) : null; } catch (IOException) { }
+        return new InstalledApp
+        {
+            Id = "portable:" + folder,
+            Name = info?.ProductName?.Trim() is { Length: > 0 } product ? product : Path.GetFileName(folder),
+            Version = info?.ProductVersion?.Split('+')[0].Trim() is { Length: > 0 } version ? version : null,
+            Publisher = info?.CompanyName?.Trim() is { Length: > 0 } company ? company : null,
+            Source = AppSource.Portable,
+            Location = folder,
+            IconPath = main.Length > 0 ? main : null,
+            InstalledOn = Directory.GetCreationTime(folder),
+            Programs = programs,
+        };
+    }
+
+    // Before
+
+    public Task<RemovalPlan> PlanAsync(InstalledApp app, CancellationToken stop = default)
+    {
+        if (app.ProtectedBecause is { } reason)
+            return Task.FromResult(new RemovalPlan { Refused = reason });
+        return app.Source switch
+        {
+            AppSource.Package => _linux!.PlanAsync(app, stop),
+            AppSource.BrewFormula => BrewPlanAsync(app, stop),
+            _ => Task.FromResult(new RemovalPlan()),
+        };
+    }
+
+    private async Task<RemovalPlan> BrewPlanAsync(InstalledApp app, CancellationToken stop)
+    {
+        var answer = await _computer.Commands.RunAsync("brew", ["uses", "--installed", app.SystemName!], stop).ConfigureAwait(false);
+        var users = answer.Lines.Split((char[])['\n', ' '], StringSplitOptions.RemoveEmptyEntries);
+        return answer.Ok && users.Length > 0 ? new RemovalPlan { Refused = "Other packages need it: " + string.Join(", ", users.Take(8)) } : new RemovalPlan();
+    }
+
+    /// <summary>The programs of the app that are running and should be closed first.</summary>
+    public IReadOnlyList<RunningProgram> Running(InstalledApp app) => app.Location is not { } place ? [] :
+        [.. _computer.RunningPrograms().Where(program => program.ProcessId != Environment.ProcessId && (_computer.Protection.IsSame(program.Path, place) || _computer.Protection.IsInside(program.Path, place)))];
+
+    /// <summary>Asks them to close, as the X of their window does. Only when they were told to be ended are they ended.</summary>
+    public async Task<bool> CloseAsync(InstalledApp app, bool end, CancellationToken stop = default)
+    {
+        foreach (var program in Running(app))
+            try
+            {
+                using var process = Process.GetProcessById(program.ProcessId);
+                if (end)
+                    process.Kill();
+                else if (OperatingSystem.IsWindows())
+                    process.CloseMainWindow();
+                else
+                    await _computer.Commands.RunAsync("kill", ["-TERM", program.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture)], stop).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { }
+
+        for (int i = 0; i < 25; i++)
+        {
+            if (Running(app).Count == 0)
+                return true;
+            await Task.Delay(200, stop).ConfigureAwait(false);
+        }
+
+        return false;
+    }
+
+    /// <summary>Notes what is only known while the app is still there.</summary>
+    public async Task<Footprint> RememberAsync(InstalledApp app, CancellationToken stop = default)
+    {
+        IReadOnlyList<string> known = [], groups = [];
+        if (app.Source == AppSource.BrewCask && app.UninstallCommand is { } cask)
+            known = await _mac!.ZapAsync(cask, stop).ConfigureAwait(false);
+        if (_computer.Kind == SystemKind.Mac && app.Location is { } bundle && bundle.EndsWith(".app", StringComparison.OrdinalIgnoreCase))
+        {
+            var answer = await _computer.Commands.RunAsync("codesign", ["-d", "--entitlements", "-", "--xml", bundle], stop, TimeSpan.FromSeconds(20)).ConfigureAwait(false);
+            if (answer.Ok && PropertyList.Parse(System.Text.Encoding.UTF8.GetBytes(answer.Output)) is { } rights && rights.TryGetValue("com.apple.security.application-groups", out var value) && value is List<object> list)
+                groups = [.. list.OfType<string>()];
+        }
+
+        return Footprint.Of(app, groups, known);
+    }
+
+    // Removing
+
+    /// <summary>Removes the app the way it is meant to be removed: with its own uninstaller or its package manager.</summary>
+    /// <param name="quiet">Without questions, when the uninstaller can do that.</param>
+    public async Task<UninstallOutcome> RemoveAsync(InstalledApp app, bool quiet, CancellationToken stop = default)
+    {
+        if (app.ProtectedBecause is { } reason)
+            return new UninstallOutcome(false, null, reason);
+        switch (app.Source)
+        {
+            case AppSource.Program:
+                return await RunUninstallerAsync(app, quiet, stop).ConfigureAwait(false);
+            case AppSource.Store:
+                return _store is null ? new UninstallOutcome(false, null, "This copy can't remove Store apps.") : await _store.RemoveAsync(app.Id["store:".Length..], stop).ConfigureAwait(false);
+            case AppSource.Scoop:
+                return Outcome(await _computer.Commands.RunAsync("scoop", ["uninstall", app.SystemName!], stop, TimeSpan.FromMinutes(10)).ConfigureAwait(false), () => Files.Exists(app.Location!));
+            case AppSource.BrewCask or AppSource.BrewFormula:
+                string name = app.Source == AppSource.BrewCask ? app.UninstallCommand! : app.SystemName!;
+                return Outcome(await _computer.Commands.RunAsync("brew", ["uninstall", app.Source == AppSource.BrewCask ? "--cask" : "--formula", name], stop, TimeSpan.FromMinutes(10)).ConfigureAwait(false));
+            case AppSource.Package or AppSource.Flatpak or AppSource.Snap:
+                // Once more, because something may have been installed since it was asked.
+                if ((await PlanAsync(app, stop).ConfigureAwait(false)).Refused is { } refused)
+                    return new UninstallOutcome(false, null, refused);
+                var (command, arguments, admin) = _linux!.RemoveCommand(app);
+                return Outcome(admin ? await _elevation.RunAsync(command, arguments, stop).ConfigureAwait(false) : await _computer.Commands.RunAsync(command, arguments, stop, TimeSpan.FromMinutes(30)).ConfigureAwait(false));
+            default:
+                // An app of a Mac, an AppImage or a portable one is its folder or file. CleanAsync moves it to the Trash,
+                // so that it is in the history and can be put back.
+                return new UninstallOutcome(true, 0, null);
+        }
+    }
+
+    /// <summary>Whether removing it is moving it to the Trash, so that undo brings the app itself back.</summary>
+    public static bool IsItsFiles(InstalledApp app) => app.Source is AppSource.MacApp or AppSource.AppImage or AppSource.Portable;
+
+    private static UninstallOutcome Outcome(CommandResult result, Func<bool>? stillThere = null)
+    {
+        if (result.ExitCode == 126)
+            return new UninstallOutcome(false, 126, null, Cancelled: true);
+        if (result.Ok && stillThere?.Invoke() != true)
+            return new UninstallOutcome(true, 0, null);
+        string text = result.Error.Trim() is { Length: > 0 } error ? error : result.Output.Trim();
+        // The last lines say what went wrong.
+        return new UninstallOutcome(false, result.ExitCode, string.Join('\n', text.Split('\n').TakeLast(4)));
+    }
+
+    private async Task<UninstallOutcome> RunUninstallerAsync(InstalledApp app, bool quiet, CancellationToken stop)
+    {
+        var command = UninstallCommand.For(app, quiet);
+        if (command is null || !command.CanRun())
+            return new UninstallOutcome(false, null, "Its uninstaller is missing.");
+        var outcome = await _computer.Runner.RunAsync(command.Program, command.Arguments, !quiet || command.Type == InstallerType.Unknown, stop).ConfigureAwait(false);
+        if (outcome.Cancelled || outcome.ExitCode is 1602 or 1223)
+            return outcome with { Removed = false, Cancelled = true };
+        if (outcome is { Removed: false })
+            return outcome;
+        // Its entry is what says that it is gone. Some take it away a moment after they have closed.
+        for (int i = 0; i < 20 && IsStillInstalled(app); i++)
+            await Task.Delay(150, stop).ConfigureAwait(false);
+        return IsStillInstalled(app) ? outcome with { Removed = false, Message = "Its uninstaller closed, but the app is still installed." } : outcome with { Removed = true };
+    }
+
+    public bool IsStillInstalled(InstalledApp app) => app.RegistryKey is { } key ? _computer.Registry.KeyExists(key) && _computer.Registry.Text(key, "DisplayName") is not null : app.Location is { } place && IsItsFiles(app) && Files.Exists(place);
+
+    // After
+
+    /// <summary>What it left behind. With an app whose uninstaller is broken, that is the app too.</summary>
+    /// <param name="installed">The list from now, or from before. The app itself and its own entry are left out.</param>
+    public Task<IReadOnlyList<Leftover>> FindLeftoversAsync(Footprint footprint, IReadOnlyList<InstalledApp> installed, CancellationToken stop = default) =>
+        new LeftoverFinder(_computer, footprint, [.. installed.Where(other => other.Id != footprint.App.Id)]).FindAsync(stop);
+
+    /// <summary>
+    /// Takes these away, keeps what is needed to put them back, and writes it in the history. The entry is written before
+    /// anything is touched and after every part, so that it is right even when the power goes out.
+    /// </summary>
+    public async Task<HistoryEntry> CleanAsync(InstalledApp app, IReadOnlyList<Leftover> leftovers, bool appRemoved, IReadOnlyList<InstalledApp> installed, CancellationToken stop = default, Action<string>? progress = null)
+    {
+        DateTime now = _computer.Now();
+        var entry = new HistoryEntry { Id = History.NewId(now), AppName = app.Name, Version = app.Version, Source = app.Source, When = now, AppRemoved = appRemoved };
+        var others = installed.Where(other => other.Id != app.Id).ToList();
+        var items = new List<(Leftover Leftover, JobItem Item)>();
+        foreach (var leftover in leftovers)
+        {
+            // The list may be minutes old. Something could have been installed there since.
+            if (leftover.Kind is LeftoverKind.Folder or LeftoverKind.File && _computer.Protection.RefuseBecauseOf(leftover.Path, others) is { } reason)
+            {
+                entry.Items.Add(new RemovedItem { Kind = leftover.Kind, Path = leftover.Path, Error = reason });
+                continue;
+            }
+
+            try
+            {
+                items.Add((leftover, new JobItem(leftover.Kind, leftover.Path, KeptAt: await BackupAsync(entry.Id, leftover, stop).ConfigureAwait(false), Detail: leftover.Detail)));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                entry.Items.Add(new RemovedItem { Kind = leftover.Kind, Path = leftover.Path, Error = ex.Message });
+            }
+        }
+
+        if (appRemoved || items.Count > 0)
+            History.Save(entry);
+
+        var settings = items.Where(one => one.Item.Kind == LeftoverKind.PackageSettings).ToList();
+        items.RemoveAll(settings.Contains);
+        foreach (var (leftover, item) in settings)
+        {
+            progress?.Invoke(item.Path);
+            var answer = await _elevation.RunAsync("apt-get", ["purge", "-y", "--", item.Path], stop).ConfigureAwait(false);
+            entry.Items.Add(new RemovedItem { Kind = item.Kind, Path = item.Path, Error = answer.Ok ? null : answer.ExitCode == 126 ? "You said no to the question for the password." : answer.Error.Trim() });
+        }
+
+        void Note(JobItem item, JobResult result)
+        {
+            entry.Items.Add(new RemovedItem { Kind = item.Kind, Path = item.Path, KeptAt = result.Done ? result.KeptAt ?? item.KeptAt : null, Error = result.Error });
+            History.Save(entry);
+        }
+
+        // First what needs no administrator. What Windows then refuses goes along to the question for one.
+        bool admin = _computer.IsAdmin();
+        var later = items.Where(one => one.Leftover.NeedsAdmin && !admin).Select(one => one.Item).ToList();
+        var cleaner = new Cleaner(_computer);
+        foreach (var item in items.Select(one => one.Item).Except(later).ToList())
+        {
+            var result = (await cleaner.RunAsync(new Job { Remove = [item] }, stop, one => progress?.Invoke(one.Path)).ConfigureAwait(false))[0];
+            if (result.Denied && !admin)
+                later.Add(item);
+            else
+                Note(item, result);
+        }
+
+        if (later.Count > 0)
+        {
+            progress?.Invoke("");
+            List<JobResult>? results;
+            string no = "You said no to the question for an administrator.";
+            try { results = await _elevation.RunAsync(new Job { Remove = later }, stop).ConfigureAwait(false); }
+            catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception or System.Text.Json.JsonException) { (results, no) = (null, ex.Message); }
+            foreach (var item in later)
+                Note(item, results?.FirstOrDefault(result => result.Path == item.Path && result.Kind == item.Kind) ?? new JobResult(item.Path, item.Kind, false, Error: no));
+        }
+
+        if (entry.Items.Count > 0 || appRemoved)
+            History.Save(entry);
+        return entry;
+    }
+
+    /// <summary>Keeps what can't go to the Recycle Bin.</summary>
+    private async Task<string?> BackupAsync(string entryId, Leftover leftover, CancellationToken stop)
+    {
+        switch (leftover.Kind)
+        {
+            case LeftoverKind.RegistryKey:
+                return History.Backup(entryId, _computer.Registry.Export(leftover.Path));
+            case LeftoverKind.Service:
+                return History.Backup(entryId, _computer.Registry.Export(@"HKLM\SYSTEM\CurrentControlSet\Services\" + leftover.Path));
+            case LeftoverKind.RegistryValue:
+            case LeftoverKind.StartupEntry when leftover.Path.StartsWith("HK", StringComparison.Ordinal):
+                var (key, name) = Cleaner.SplitValue(leftover.Path);
+                return History.Backup(entryId, new ValueBackup(key, _computer.Registry.Value(key, name) ?? throw new IOException("It is gone already.")));
+            case LeftoverKind.ScheduledTask:
+                var task = (await ScheduledTasks.ListAsync(_computer.Commands, stop).ConfigureAwait(false)).FirstOrDefault(one => one.Name == leftover.Path) ?? throw new IOException("It is gone already.");
+                return History.Backup(entryId, new TaskBackup(task.Name, task.Xml));
+            default:
+                return null;
+        }
+    }
+
+    // Undo
+
+    /// <summary>Whether there is anything in it that can be put back.</summary>
+    public static bool CanUndo(HistoryEntry entry) => entry.Items.Any(CanUndo);
+    public static bool CanUndo(RemovedItem item) => item is { KeptAt: not null, Restored: false, Error: null };
+
+    /// <summary>Puts everything of a removal back that can be. Returns what could not, with the reasons.</summary>
+    public async Task<IReadOnlyList<JobResult>> UndoAsync(HistoryEntry entry, CancellationToken stop = default)
+    {
+        var jobs = new List<(RemovedItem Removed, JobItem Item)>();
+        var failed = new List<JobResult>();
+        // Backwards, so that a folder is there before what was inside of it.
+        foreach (var removed in entry.Items.Where(CanUndo).Reverse())
+            try
+            {
+                jobs.Add((removed, removed.Kind switch
+                {
+                    LeftoverKind.RegistryKey or LeftoverKind.Service => new JobItem(removed.Kind, removed.Path, Tree: History.ReadBackup<RegistryTree>(removed.KeptAt!)),
+                    LeftoverKind.RegistryValue => new JobItem(removed.Kind, removed.Path, Value: History.ReadBackup<ValueBackup>(removed.KeptAt!)),
+                    LeftoverKind.StartupEntry when removed.Path.StartsWith("HK", StringComparison.Ordinal) => new JobItem(removed.Kind, removed.Path, Value: History.ReadBackup<ValueBackup>(removed.KeptAt!)),
+                    LeftoverKind.ScheduledTask => new JobItem(removed.Kind, removed.Path, Task: History.ReadBackup<TaskBackup>(removed.KeptAt!)),
+                    _ => new JobItem(removed.Kind, removed.Path, KeptAt: removed.KeptAt),
+                }));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+            {
+                failed.Add(new JobResult(removed.Path, removed.Kind, false, Error: "Its backup can't be read."));
+            }
+
+        var results = await new Cleaner(_computer).RunAsync(new Job { Restore = [.. jobs.Select(job => job.Item)] }, stop).ConfigureAwait(false);
+        var denied = jobs.Where((_, i) => results[i].Denied).ToList();
+        for (int i = 0; i < jobs.Count; i++)
+            if (results[i].Done)
+                jobs[i].Removed.Restored = true;
+            else if (!results[i].Denied || _computer.IsAdmin())
+                failed.Add(results[i]);
+        History.Save(entry);
+
+        if (denied.Count > 0 && !_computer.IsAdmin())
+        {
+            List<JobResult>? again = null;
+            string no = "You said no to the question for an administrator.";
+            try { again = await _elevation.RunAsync(new Job { Restore = [.. denied.Select(job => job.Item)] }, stop).ConfigureAwait(false); }
+            catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception or System.Text.Json.JsonException) { no = ex.Message; }
+            foreach (var (removed, item) in denied)
+            {
+                var result = again?.FirstOrDefault(one => one.Path == item.Path && one.Kind == item.Kind) ?? new JobResult(item.Path, item.Kind, false, Error: no);
+                if (result.Done)
+                    removed.Restored = true;
+                else
+                    failed.Add(result);
+            }
+
+            History.Save(entry);
+        }
+
+        return failed;
+    }
+}

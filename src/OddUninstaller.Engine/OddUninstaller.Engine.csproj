@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Everything OddUninstaller knows and does, without a window: the list of apps, removing one, finding what it left
+       behind, and putting things back. The app and the command line are thin layers over this. -->
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>OddUninstaller.Engine</RootNamespace>
+    <!-- Registry and P/Invoke calls are behind OperatingSystem checks made by the callers. -->
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+    <RollForward>Major</RollForward>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="OddUninstaller" />
+    <InternalsVisibleTo Include="OddUninstaller.Tests" />
+    <InternalsVisibleTo Include="OddUninstaller.Desktop.Tests" />
+  </ItemGroup>
+
+</Project>

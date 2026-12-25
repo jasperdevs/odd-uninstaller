@@ -1,0 +1,12 @@
+/.claude/
+bin/
+obj/
+artifacts/
+node_modules/
+*.user
+.vs/
+.idea/
+*.tsbuildinfo
+/pictures/
+/Releases/
+.DS_Store
