@@ -174,7 +174,7 @@ public static class CommandLine
             var outcome = await engine.RemoveAsync(app, options.Contains("--quiet") || options.Contains("--yes"));
             if (!outcome.Removed)
             {
-                await output.WriteLineAsync(outcome.Cancelled ? "It was cancelled." : outcome.Message ?? $"It did not work (code {outcome.ExitCode}).");
+                await output.WriteLineAsync(outcome.Cancelled ? "It was canceled." : outcome.Message ?? $"It did not work (code {outcome.ExitCode}).");
                 return outcome.Cancelled ? 3 : 1;
             }
 

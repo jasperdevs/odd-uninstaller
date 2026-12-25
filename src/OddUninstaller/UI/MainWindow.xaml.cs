@@ -236,6 +236,6 @@ public partial class MainWindow : Window
         if (found.Count > 0)
             _ = StartRemovalAsync(found);
         else
-            ThemedConfirmDialog.Confirm(this, "This is not an app", "OddUninstaller found no app in what you dropped. Drop an app, its shortcut or its folder.", "OK", "Close", danger: false);
+            ThemedConfirmDialog.Confirm(this, "This is not an app", "OddUninstaller found no app in what you dropped. Drop an app, its shortcut, or its folder.", "OK", "Close", danger: false);
     }
 }

@@ -28,7 +28,7 @@ public partial class MainWindow
         _list.RemoveClicked += app => _ = StartRemovalAsync([app]);
         _list.TicksChanged += ShowSelection;
         FillSort();
-        SummaryText.Text = Parts.T("Looking for apps");
+        SummaryText.Text = Parts.T("Looking for apps...");
     }
 
     private void FillSort()
@@ -60,7 +60,7 @@ public partial class MainWindow
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
         {
             Log.Error("apps.list", ex);
-            SummaryText.Text = Parts.T("The list could not be read.") + " " + ex.Message;
+            SummaryText.Text = Parts.T("The list couldn't be read.") + " " + ex.Message;
         }
     }
 

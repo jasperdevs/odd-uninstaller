@@ -79,7 +79,7 @@ public partial class MainWindow
 
         _removal = new Removal(_engine, going, quiet: _settings.QuietUninstallers || going.Count > 1) { MayClose = (app, running, end) => Task.FromResult(MayClose(app, running, end)) };
         _removal.Changed += _ => Dispatcher.BeginInvoke(ShowWorking);
-        _removalTitle = going.Count == 1 ? LocalizationService.Format("Removing {0}", going[0].Name) : LocalizationService.Format("Removing {0} apps", going.Count);
+        _removalTitle = going.Count == 1 ? LocalizationService.Format("Removing {0}...", going[0].Name) : LocalizationService.Format("Removing {0} apps", going.Count);
         ShowWorking();
         Open(AppsTab);
         await _removal.UninstallAsync();
@@ -117,10 +117,10 @@ public partial class MainWindow
     private static string StateText(RemovalItem item, bool quiet) => item.State switch
     {
         RemovalState.Waiting => Parts.T("Waiting"),
-        RemovalState.Closing => Parts.T("Waiting for it to close"),
+        RemovalState.Closing => Parts.T("Waiting for it to close..."),
         RemovalState.Removing => Parts.T(item.App.Source is not AppSource.Program || quiet ? "Removing" : "Its own uninstaller is open. Follow its steps."),
         RemovalState.Removed => Parts.T(UninstallEngine.IsItsFiles(item.App) ? "Ready" : "Removed"),
-        RemovalState.Cancelled => Parts.T(item.Message ?? "Cancelled"),
+        RemovalState.Cancelled => Parts.T(item.Message ?? "Canceled"),
         _ => Parts.T(item.Message ?? "It is still installed."),
     };
 
@@ -219,8 +219,8 @@ public partial class MainWindow
     {
         if (_removal is not { } removal)
             return;
-        _removalTitle = Parts.T("Looking for leftovers");
-        ShowStep([new ProgressBar { IsIndeterminate = true, Height = 4, Margin = new Thickness(0, 4, 0, 16) }, Parts.Text(Parts.T("Folders, settings, shortcuts, services and startup entries that belong to it."), quiet: true)], null);
+        _removalTitle = Parts.T("Looking for leftovers...");
+        ShowStep([new ProgressBar { IsIndeterminate = true, Height = 4, Margin = new Thickness(0, 4, 0, 16) }, Parts.Text(Parts.T("Folders, settings, shortcuts, services, and startup entries that belong to it."), quiet: true)], null);
         try
         {
             _installed = await removal.SearchAsync();
@@ -346,10 +346,10 @@ public partial class MainWindow
         try
         {
             var now = Parts.Text("", Sizes.SmallText, quiet: true, wrap: false);
-            _removalTitle = Parts.T("Cleaning up");
+            _removalTitle = Parts.T("Cleaning up...");
             ShowStep([new ProgressBar { IsIndeterminate = true, Height = 4, Margin = new Thickness(0, 4, 0, 16) }, now], null);
             foreach (var item in removal.Items.Where(item => item.IsDone))
-                await removal.CleanAsync(item, chosen.GetValueOrDefault(item) ?? [], _installed, path => Dispatcher.BeginInvoke(() => now.Text = path.Length == 0 ? Parts.T("Asking for an administrator") : ShortPath(path)));
+                await removal.CleanAsync(item, chosen.GetValueOrDefault(item) ?? [], _installed, path => Dispatcher.BeginInvoke(() => now.Text = path.Length == 0 ? Parts.T("Asking for an administrator...") : ShortPath(path)));
         }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
         {

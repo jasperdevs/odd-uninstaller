@@ -42,7 +42,7 @@ public partial class MainWindow
         var about = new TextBlock { Text = string.Join("  ·  ", new[] { entry.Version, when, things, removed.Count > 0 && removed.All(item => item.Restored) ? Parts.T("Put back") : null }.Where(part => !string.IsNullOrEmpty(part))) };
         AutomationProperties.SetLiveSetting(about, AutomationLiveSetting.Polite);
         if (_undoing.Contains(entry.Id))
-            about.Text = Parts.T("Putting it back");
+            about.Text = Parts.T("Putting it back...");
         else if (_undoResults.TryGetValue(entry.Id, out var result))
             about.Text += "\n" + result;
 
@@ -88,7 +88,8 @@ public partial class MainWindow
             LocalizationService.SetIsLeftToRight(path, true);
             path.Margin = new Thickness(0, 6, 0, 0);
             list.Children.Add(path);
-            list.Children.Add(Parts.Text($"{Kind(item.Kind)}. {(item.Error is { } error ? Parts.T(error) : Parts.T(item.Restored ? "Put back" : UninstallEngine.CanUndo(item) ? "Can be put back" : "Can't be put back"))}", Sizes.SmallText, quiet: true));
+            string state = item.Error ?? (item.Restored ? "Put back" : UninstallEngine.CanUndo(item) ? "Can be put back" : "Can't be put back");
+            list.Children.Add(Parts.Text(Kind(item.Kind) + ". " + Parts.T(state), Sizes.SmallText, quiet: true));
         }
 
         var row = card.Child!;
@@ -107,7 +108,7 @@ public partial class MainWindow
         {
             var failed = await Task.Run(() => _engine.UndoAsync(entry));
             if (failed.Count > 0)
-                _undoResults[entry.Id] = LocalizationService.Format("{0} could not be put back.", failed.Count) + " " + Parts.T(failed[0].Error ?? "");
+                _undoResults[entry.Id] = LocalizationService.Format("{0} couldn't be put back.", failed.Count) + " " + Parts.T(failed[0].Error ?? "");
         }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {

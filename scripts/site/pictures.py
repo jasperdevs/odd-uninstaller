@@ -63,7 +63,7 @@ PICTURES = {
 }
 THREE = window("windows-dark-1-apps", 1010, "left:70px;top:70px") + window("linux-dark-1-apps", 1010, "right:70px;top:70px") + window("mac-dark-1-apps", 1100, "left:650px;top:290px")
 SOCIAL = f"""<div style="display:grid;justify-items:center;gap:26px;color:#fff;text-align:center;font:600 40px Onest,'Segoe UI',sans-serif">
-<svg width="940" viewBox="-104 -338 {round(END) + 106} 436" fill="#fff"><g transform="translate(-111 -351) scale(0.8)"><path fill-rule="evenodd" d="{LOGO}"/></g><path fill-rule="evenodd" d="{WORD}"/></svg>
+<svg width="940" viewBox="-104 -338 {round(END) + 110} 436" fill="#fff"><g transform="translate(-111 -351) scale(0.8)"><path fill-rule="evenodd" d="{LOGO}"/></g><path fill-rule="evenodd" d="{WORD}"/></svg>
 A free uninstaller for Windows, Mac, and Linux</div>"""
 
 FONT = next((ROOT / "site/node_modules/@fontsource-variable/onest/files").glob("onest-latin-wght-normal.woff2"))

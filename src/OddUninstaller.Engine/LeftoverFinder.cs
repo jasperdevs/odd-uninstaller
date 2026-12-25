@@ -137,7 +137,7 @@ public sealed class LeftoverFinder(Computer computer, Footprint footprint, IRead
         if (others.Any(other => Names.PublisherKey(other.Publisher) == Names.PublisherKey(_app.Publisher) && Footprint.Of(other).NameInsidePublisher is { } theirs && Names.AppKey(theirs) == key))
             return null;
         if (footprint.Names.Any(one => Names.AppKey(one) == key) || footprint.NameInsidePublisher is { } short_ && Names.AppKey(short_) == key)
-            return (Confidence.Sure, $"It has the name of the app, in the folder of its publisher.");
+            return (Confidence.Sure, "It has the name of the app, in the folder of its publisher.");
         return footprint.Aliases.Any(one => Names.AppKey(one) == key) ? (Confidence.Likely, "It is called like a part of the app, in the folder of its publisher.") : null;
     }
 

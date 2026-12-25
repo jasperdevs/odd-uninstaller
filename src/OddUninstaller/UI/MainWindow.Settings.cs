@@ -40,7 +40,7 @@ public partial class MainWindow
         if (languages.Count > 1)
         {
             var language = new ComboBox { MinWidth = 180 };
-            language.Items.Add(new ComboBoxItem { Content = Parts.T("As in the system"), Tag = "auto" });
+            language.Items.Add(new ComboBoxItem { Content = Parts.T("Same as the system"), Tag = "auto" });
             foreach (var (code, name) in languages)
                 language.Items.Add(new ComboBoxItem { Content = name, Tag = code });
             language.SelectedIndex = Math.Max(0, languages.FindIndex(one => one.Code == _settings.Language) + 1);
@@ -179,7 +179,7 @@ public partial class MainWindow
         try
         {
             if (said)
-                _updateLine.Text = Parts.T("Looking for updates");
+                _updateLine.Text = Parts.T("Looking for updates...");
             _newer = await Updates.CheckAsync(_closing.Token);
             _updateLine.Text = _newer is null ? LocalizationService.Format("Version {0}", Updates.Version) + (said ? ". " + Parts.T("This is the newest one.") : "") : LocalizationService.Format("Version {0} is here. This is {1}.", _newer, Updates.Version);
         }
@@ -188,7 +188,7 @@ public partial class MainWindow
             // Velopack throws many kinds, and none of them may matter to somebody who only wants to remove an app.
             Log.Write("INFO", "updates.check", ex.Message, null);
             if (said)
-                _updateLine.Text = Parts.T("It could not look for updates.") + " " + ex.Message;
+                _updateLine.Text = Parts.T("It couldn't look for updates.") + " " + ex.Message;
         }
 
         // A dot would need explaining. The entry in the menu says it.
@@ -206,7 +206,7 @@ public partial class MainWindow
         FillAbout();
         try
         {
-            await Updates.InstallAsync(done => Dispatcher.BeginInvoke(() => _updateLine.Text = LocalizationService.Format("Downloading, {0}%", done)), _closing.Token);
+            await Updates.InstallAsync(done => Dispatcher.BeginInvoke(() => _updateLine.Text = LocalizationService.Format("Downloading... {0}%", done)), _closing.Token);
         }
         catch (Exception ex)
         {

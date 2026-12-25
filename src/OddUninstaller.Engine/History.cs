@@ -75,7 +75,7 @@ public sealed class History(string folder)
         string file = Path.Combine(backups, Guid.NewGuid().ToString("N") + ".json"), text = JsonSerializer.Serialize(what, what.GetType(), Json);
         Files.WriteWhole(file, text);
         if (File.ReadAllText(file) != text)
-            throw new IOException("The backup could not be written.");
+            throw new IOException("The backup couldn't be written.");
         return file;
     }
 
