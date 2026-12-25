@@ -19,7 +19,8 @@ jobs:
       fail-fast: false
       matrix:
         name: ${{ fromJSON(inputs.only && format('["{0}"]', inputs.only) || '["mac", "terminal", "linux"]') }}
-    runs-on: ${{ matrix.name == 'linux' && 'ubuntu-24.04' || 'macos-26-intel' }}
+    # On the Intel machines with macOS 26, Terminal waits for its icon for ever.
+    runs-on: ${{ matrix.name == 'linux' && 'ubuntu-24.04' || matrix.name == 'terminal' && 'macos-15-intel' || 'macos-26-intel' }}
     timeout-minutes: 25
     env:
       RUST: 1.95.0
