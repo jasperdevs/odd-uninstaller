@@ -49,7 +49,12 @@ them as pictures.
 | Resetting an app that stays (Revo Pro) | An app that stays keeps its data. That is a rule here |
 | Pointing at a window to remove its app (Revo) | Dropping the shortcut on the window does the same |
 | Cleaning browsers, Office and Windows, deleting for good | Another job, and the one where such programs lose files |
-| Updating apps, thinning them (Pearcleaner) | Another job |
+| Updating apps (Pearcleaner) | winget, Homebrew and the package manager do that for what they know. Here it would be a second app |
+| Thinning apps (Pearcleaner) | Another job. It changes the files of an app that stays |
+| Browser extensions ([HiBit Uninstaller](https://www.hibitsoft.ir/Uninstaller.html)) | They belong to the browser, which has a page that removes them. Taking their files away from outside would change the profile of an app that stays |
+| Filters for large, new and never used | `Sort by` puts them on top, with the size of all of them above the list. A filter would hide the rest |
+| A filter for apps without a publisher | The row shows the publisher where there is one, so a missing one can be seen. That alone says nothing bad about an app |
+| Opening the entry in the registry | The details show its address, to paste into the Registry Editor |
 | Windows features and hidden parts of the system (Bulk Crap Uninstaller) | Removing those breaks the system |
 | Asking after an app was put in the Trash (Pearcleaner) | A program would have to run all the time. `Leftovers` finds it afterwards |
 | Settings of removed packages of Debian and Ubuntu | They could not be put back |

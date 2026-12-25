@@ -228,6 +228,8 @@ public class WindowTests
             Assert.StartsWith("https://duckduckgo.com/?q=Inkwell", Assert.Single(opened));
             Click(window, "Copy details");
             Assert.StartsWith("Inkwell" + Environment.NewLine, copied);
+            Assert.Equal(kind == SystemKind.Windows, copied.Contains(@"Registry: HK", StringComparison.Ordinal));
+            Assert.Equal(@"HKLM\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\A", MainWindow.Address(@"HKLM32\Software\Microsoft\Windows\CurrentVersion\Uninstall\A"));
             Click(window, "Back to apps");
             Until(() => window.List.IsVisible);
 
@@ -340,6 +342,27 @@ public class WindowTests
             Until(() => Shows(window, "Done, except"));
             Assert.False(Directory.Exists(system.At("Program Files/Inkwell")));
             Assert.True(Directory.Exists(system.At("Program Files/Sundial")));
+        }
+        finally { window.Close(); }
+    });
+
+    /// <summary>A row that moves while somebody clicks is another app.</summary>
+    [Fact]
+    public void RowsStayWhereTheyAreWhileSizesArrive() => AppThread.Run(() =>
+    {
+        using var system = Demo.Create(SystemKind.Windows);
+        var window = Open(system, SystemKind.Windows, false, new Settings { CheckForUpdates = false, ShowNewsAfterUpdate = false, Sort = SortBy.Size });
+        try
+        {
+            Until(() => window.Apps.All(app => app.SizeBytes is not null));
+            Until(() => MainWindow.Pick(window.Apps, "", null, SortBy.Size).Select(app => app.Id).SequenceEqual(window.List.Apps.Select(app => app.Id)));
+            var before = window.List.Apps.Select(app => app.Id).ToList();
+            var more = window.List.Apps.ToList();
+            more[2] = more[2] with { SizeBytes = 987L << 30 };
+            window.List.Update(more);
+            AppThread.Settle();
+            Assert.Equal(before, window.List.Apps.Select(app => app.Id));
+            Assert.True(Shows(window, Parts.Size(987L << 30)));
         }
         finally { window.Close(); }
     });

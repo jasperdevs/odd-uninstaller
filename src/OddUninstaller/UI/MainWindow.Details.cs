@@ -181,9 +181,13 @@ public partial class MainWindow
             ("Version", app.Version), ("Publisher", app.Publisher), ("Size", Parts.Size(app.SizeBytes)), ("Installed", Parts.Day(app.InstalledOn, _list.Now)), ("Last used", Parts.Day(app.LastUsed, _list.Now)),
             ("Kind", Parts.One(app.Source)), ("Folder", app.Location is { } place ? ShortPath(place) : null), ("Website", app.Website), ("Name in the system", app.SystemName),
             ("Uninstaller", app.MsiProductCode is { } code ? "msiexec /x " + code : app.UninstallCommand is { } command && app.Source == AppSource.Program ? ShownPath?.Invoke(command.Trim('"')) ?? command : null),
+            ("Registry", Address(app.RegistryKey)),
         ];
         return all.Where(fact => !string.IsNullOrEmpty(fact.Item2)).Select(fact => (Parts.T(fact.Item1), fact.Item2!));
     }
+
+    /// <summary>As the Registry Editor takes it in its address bar. It doesn't know our word for the side of 32-bit programs.</summary>
+    internal static string? Address(string? key) => key is not null && key.StartsWith(@"HKLM32\Software\", StringComparison.OrdinalIgnoreCase) ? @"HKLM\Software\WOW6432Node\" + key[@"HKLM32\Software\".Length..] : key;
 
     private Border Facts(InstalledApp app)
     {

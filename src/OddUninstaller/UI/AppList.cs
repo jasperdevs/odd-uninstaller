@@ -85,6 +85,15 @@ internal sealed class AppList : Grid
         ShowRows();
     }
 
+    /// <summary>The same apps in the same order, of which more is known now. No row moves, and the keyboard stays where it is.</summary>
+    public void Update(IReadOnlyList<InstalledApp> apps)
+    {
+        _apps = apps;
+        foreach (var (at, row) in _shown)
+            if (!ReferenceEquals(row.App, apps[at]))
+                row.Show(apps[at], at);
+    }
+
     public void Tick(string id, bool on)
     {
         if (!(on ? _ticked.Add(id) : _ticked.Remove(id)))
@@ -348,6 +357,7 @@ internal sealed class AppList : Grid
 
         public void Show(InstalledApp app, int index)
         {
+            bool isSame = App?.Id == app.Id;
             App = app;
             Box.Visibility = Visibility.Visible;
             _name.Text = app.Name;
@@ -364,6 +374,8 @@ internal sealed class AppList : Grid
             AutomationProperties.SetName(_remove, $"{Parts.T("Remove")} {app.Name}");
             AutomationProperties.SetName(More, $"{Parts.T("More")} {app.Name}");
             _letter.Text = app.Name.FirstOrDefault(char.IsLetterOrDigit) is var letter and not '\0' ? char.ToUpper(letter, System.Globalization.CultureInfo.CurrentCulture).ToString() : "?";
+            if (isSame)
+                return; // it has its picture
             ShowPicture(null);
             _list._icons.Get(app, picture =>
             {

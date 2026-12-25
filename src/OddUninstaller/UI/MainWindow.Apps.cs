@@ -28,6 +28,8 @@ public partial class MainWindow
         // In a row that is ticked, together with others, it means all of them, as in a list of files.
         _list.RemoveClicked += app => _ = StartRemovalAsync(_list.Ticked.Contains(app.Id) ? [.. _apps.Where(one => _list.Ticked.Contains(one.Id))] : [app]);
         _list.TicksChanged += ShowSelection;
+        _list.MouseLeave += (_, _) => SortWhenLeft();
+        _list.LostKeyboardFocus += (_, _) => Dispatcher.BeginInvoke(SortWhenLeft);
         _list.Opened += app => _ = ShowDetailsAsync(app);
         _list.MenuAsked += (app, beside) => OpenMenu(MenuOf(app), beside);
         FillSort();
@@ -95,11 +97,11 @@ public partial class MainWindow
                     continue;
                 _measured[app.Id] = size;
                 _apps = [.. _apps.Select(one => one.Id == app.Id ? one with { SizeBytes = size } : one)];
-                // Not after each of them, or a list sorted by size would never stand still.
+                // Not after each of them. There can be hundreds.
                 if (shown.Elapsed < TimeSpan.FromSeconds(1.5))
                     continue;
                 shown.Restart();
-                ShowApps(toTop: false);
+                ShowSizes();
             }
         }
 
@@ -108,6 +110,39 @@ public partial class MainWindow
             return;
         _sizesMissing = false;
         if (any)
+            ShowSizes();
+    }
+
+    /// <summary>
+    /// Sizes that came in are put where their apps are. A list in the order of size is sorted once, when all are there and
+    /// nobody points at it, because a row must not move away from under a click.
+    /// </summary>
+    private void ShowSizes()
+    {
+        var picked = Picked();
+        bool isSorted = picked.Select(app => app.Id).SequenceEqual(_list.Apps.Select(app => app.Id));
+        if (!isSorted && !_sizesMissing && !_list.IsMouseOver && !_list.IsKeyboardFocusWithin)
+        {
+            ShowApps(toTop: false);
+            return;
+        }
+
+        var known = picked.ToDictionary(app => app.Id);
+        if (known.Count != _list.Apps.Count || !_list.Apps.All(app => known.ContainsKey(app.Id)))
+        {
+            ShowApps(toTop: false);
+            return;
+        }
+
+        _list.Update([.. _list.Apps.Select(app => known[app.Id])]);
+        ShowSummary(picked);
+        ShowSelection();
+    }
+
+    /// <summary>The order that had to wait.</summary>
+    private void SortWhenLeft()
+    {
+        if (_loaded && !_sizesMissing && _settings.Sort == SortBy.Size && !_list.IsMouseOver && !_list.IsKeyboardFocusWithin && !Picked().Select(app => app.Id).SequenceEqual(_list.Apps.Select(app => app.Id)))
             ShowApps(toTop: false);
     }
 
@@ -150,12 +185,10 @@ public partial class MainWindow
     {
         if (!_loaded)
             return;
-        var picked = Pick(_apps, SearchBox.Text, (SourceCombo.SelectedItem as ComboBoxItem)?.Tag as string, _settings.Sort);
+        var picked = Picked();
         _list.Sort = _settings.Sort;
         _list.Show(picked, toTop);
-        long size = picked.Sum(app => app.SizeBytes ?? 0);
-        string count = picked.Count == 1 ? Parts.T("1 app") : LocalizationService.Format("{0} apps", picked.Count);
-        SummaryText.Text = size == 0 ? count : _sizesMissing ? LocalizationService.Format("{0}, {1} so far", count, Parts.Size(size)) : $"{count}, {Parts.Size(size)}";
+        ShowSummary(picked);
         if (picked.Count > 0)
             EmptyPanel.Visibility = Visibility.Collapsed;
         else if (_apps.Count == 0)
@@ -167,6 +200,15 @@ public partial class MainWindow
             Parts.FillEmpty(EmptyPanel, "No apps match your search", isName ? Parts.T("It may have left something behind.") : null, isName ? WindowParts.Answer("Look for its leftovers", () => _ = LookForGoneAsync(text)) : null);
         }
         ShowSelection();
+    }
+
+    private List<InstalledApp> Picked() => Pick(_apps, SearchBox.Text, (SourceCombo.SelectedItem as ComboBoxItem)?.Tag as string, _settings.Sort);
+
+    private void ShowSummary(IReadOnlyCollection<InstalledApp> picked)
+    {
+        long size = picked.Sum(app => app.SizeBytes ?? 0);
+        string count = picked.Count == 1 ? Parts.T("1 app") : LocalizationService.Format("{0} apps", picked.Count);
+        SummaryText.Text = size == 0 ? count : _sizesMissing ? LocalizationService.Format("{0}, {1} so far", count, Parts.Size(size)) : $"{count}, {Parts.Size(size)}";
     }
 
     /// <summary>What is ticked, at the bottom, with the button that removes it.</summary>

@@ -1,5 +1,12 @@
 # What's new
 
+## 0.3.1
+
+Better
+
+- Rows stay where they are while sizes arrive. A list in the order of size is sorted once, when nobody points at it
+- The details of a program show its address in the registry
+
 ## 0.3.0
 
 New
