@@ -121,7 +121,11 @@ public sealed class UninstallEngine
         // On a Mac much of it is called by an identifier, and on Windows a shortcut knows the folder. Those are found without a name.
         foreach (var (other, more) in await FindGoneAsync(installed, stop).ConfigureAwait(false))
             if (Names.AppKey(other.Name) == Names.AppKey(name))
+            {
+                app = app with { Location = app.Location ?? other.Location };
                 found = [.. found.Where(one => !more.Any(same => same.Kind == one.Kind && same.Path == one.Path)), .. more];
+            }
+
         return (app, [.. found.OrderByDescending(one => one.Confidence).ThenBy(one => one.Kind)]);
     }
 
@@ -242,7 +246,7 @@ public sealed class UninstallEngine
     {
         var command = UninstallCommand.For(app, quiet);
         if (command is null || !command.CanRun())
-            return new UninstallOutcome(false, null, "Its uninstaller is missing.");
+            return new UninstallOutcome(false, null, command is not null && Path.GetPathRoot(command.Program) is { Length: > 0 } drive && !Directory.Exists(drive) ? "The drive it was installed on is not connected." : "Its uninstaller is missing.");
         var outcome = await _computer.Runner.RunAsync(command.Program, command.Arguments, !quiet || command.Type == InstallerType.Unknown, stop).ConfigureAwait(false);
         if (outcome.Cancelled || outcome.ExitCode is 1602 or 1223)
             return outcome with { Removed = false, Cancelled = true };
@@ -255,7 +259,16 @@ public sealed class UninstallEngine
     }
 
     /// <summary>Whether it says how it is removed, but the program for that is not there. Then only its files can be removed.</summary>
-    public static bool HasNoUninstaller(InstalledApp app) => app.Source == AppSource.Program && UninstallCommand.For(app, quiet: false)?.CanRun() != true;
+    /// <remarks>On a drive that is not connected, or could be another one now, nobody knows. Then somebody has to say it.</remarks>
+    public static bool HasNoUninstaller(InstalledApp app)
+    {
+        if (app.Source != AppSource.Program)
+            return false;
+        if (UninstallCommand.For(app, quiet: false) is not { } command)
+            return true;
+        return !command.CanRun() && (app.Location is { } place && Files.Exists(place) || !Path.IsPathFullyQualified(command.Program)
+            || Files.IsOnSystemDrive(command.Program) && (Files.IsGone(command.Program) || Files.GoneFolder(command.Program) is not null));
+    }
 
     private static UninstallCommand? ChangeCommand(InstalledApp app) => UninstallCommand.Split(app.ChangeCommand, File.Exists) is { } found && new UninstallCommand(found.Program, found.Arguments, InstallerType.Unknown) is var command && command.CanRun() ? command : null;
 
@@ -424,8 +437,16 @@ public sealed class UninstallEngine
 
     private async Task PrepareAsync(Work work, List<InstalledApp> others, bool windows, CancellationToken stop)
     {
+        // It was gone when somebody looked. If it is there again by now, all of this belongs to it.
+        bool isBack = work.App.App is { Source: AppSource.Gone, Location: { } lost } && Files.Exists(lost);
         foreach (var leftover in work.App.Leftovers)
         {
+            if (isBack)
+            {
+                work.Entry.Items.Add(new RemovedItem { Kind = leftover.Kind, Path = leftover.Path, Error = "The app is there again." });
+                continue;
+            }
+
             // The list may be minutes old. Something could have been installed there since.
             if (leftover.Kind is LeftoverKind.Folder or LeftoverKind.File && _computer.Protection.RefuseBecauseOf(leftover.Path, others) is { } reason)
             {

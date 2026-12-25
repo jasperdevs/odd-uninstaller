@@ -18,14 +18,14 @@ them as pictures.
 | Remove several at once | Bulk Crap Uninstaller, free. Revo in Pro | Yes, one after another, with one question at the start | Tick them, Ctrl+A, Shift and a click |
 | Remove an app whose uninstaller is broken or gone | Geek, free. Revo in Pro | Yes. A missing one is noticed, and its files are shown right away | By itself, or in the menu of the app |
 | Clean up after apps that are gone already | Bulk Crap Uninstaller, Pearcleaner | Yes, all of them or one by its name | `Leftovers` |
-| Put back what was removed | Revo in Pro, with a restore point. Pearcleaner | Yes, each file and setting, also weeks later | `Put it back`, `History` |
+| Put back what was removed | Revo in Pro, with a restore point. Pearcleaner | Yes, each file and setting, also weeks later | `Put it back`, `Put leftovers back`, `History` |
 | Find a big or forgotten app | All sort by size. Few know when an app was used | Yes, by size, date and last use | `Sort by` |
 | Find an app by typing | Geek | Yes | The field at the top left |
 | Remove Store apps | Revo, Geek, Bulk Crap Uninstaller | Yes, in the same list | The same `Remove` |
 | Look an app up online, open its folder | Geek, Revo | Yes | The menu of the app |
 | Change or repair an app | Revo, Geek | Yes, when its maker allows it | The menu of the app |
 | Save the list | Geek, Bulk Crap Uninstaller, Pearcleaner | Yes, as a table or as names | The menu above the list |
-| Start from the app itself | Pearcleaner in Finder, Revo with its Hunter Mode | Yes. Drop it on the window, or use the menu of files | `In the menu of files` in the settings |
+| Start from the app itself | Pearcleaner in Finder, Revo with its Hunter Mode | Yes. Drop it on the window, or use the menu of files | `In the right-click menu` in the settings |
 | Use it in scripts | Bulk Crap Uninstaller, Pearcleaner | Yes, everything has a command and `--json` | `odduninstaller` |
 | Use it on another system | None of them | Yes, Windows, Mac and Linux | |
 

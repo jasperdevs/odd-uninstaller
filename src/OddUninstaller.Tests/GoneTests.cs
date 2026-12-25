@@ -70,6 +70,62 @@ public class GoneTests
     }
 
     [Fact]
+    public async Task AnInstallerThatWasCleanedUpIsNotTheApp()
+    {
+        using var system = new StandIn(SystemKind.Windows);
+        const string uninstall = @"HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall\";
+        system.Make("ProgramData");
+        system.Make("Program Files");
+        // Many installers keep a copy there, and tools that free space delete it. The app works on.
+        system.Registry.Add(uninstall + "{1}", ("DisplayName", "Quillstone"), ("UninstallString", $"\"{system.At("ProgramData/Package Cache/{1}/setup.exe")}\" /uninstall"));
+        // Its icon is still there, or the folder it names.
+        system.Write("Program Files/Glaze/Glaze.exe");
+        system.Registry.Add(uninstall + "Glaze", ("DisplayName", "Glaze"), ("DisplayIcon", system.At("Program Files/Glaze/Glaze.exe") + ",0"), ("UninstallString", $"\"{system.At("ProgramData/Glaze/unins.exe")}\""));
+        // This one was really in the folder that is gone.
+        system.Registry.Add(uninstall + "Wren", ("DisplayName", "Wren Chat"), ("UninstallString", $"\"{system.At("Program Files/Wren Chat/unins.exe")}\""));
+        Assert.Equal("Wren Chat", Assert.Single(await Find(system)).App.Name);
+    }
+
+    [Fact]
+    public async Task AnAppThatIsBackKeepsEverything()
+    {
+        using var system = Deleted();
+        var installed = await system.Engine.ListAsync();
+        var (app, found) = Assert.Single(await system.Engine.FindGoneAsync(installed));
+        // Its update was only slow.
+        system.Make("Program Files/Inkwell");
+        var entry = await system.Engine.CleanAsync(app, UninstallEngine.Ticked(app, false, found), true, installed);
+        Assert.All(entry.Items, item => Assert.Equal("The app is there again.", item.Error));
+        Assert.True(File.Exists(system.At("home/me/Desktop/Inkwell.lnk")));
+        Assert.Contains(system.Registry.Values(Run), value => value.Name == "Inkwell");
+    }
+
+    [Fact]
+    public async Task KindsOfFilesOfWindowsAndOfOthersStay()
+    {
+        using var system = Deleted();
+        string program = system.At("Program Files/Inkwell/Inkwell.exe"), other = system.At("Program Files/Kiln Editor/KilnEditor.exe");
+        system.Registry.Add(@"HKCU\Software\Classes\Ink.Page\shell\open\command", ("", $"\"{program}\" \"%1\""));
+        system.Registry.Add(@"HKLM\Software\Classes\txtfile\shell\open\command", ("", $"\"{program}\" \"%1\""));
+        system.Registry.Add(@"HKLM\Software\Classes\Shared.Page\shell\open\command", ("", $"\"{program}\" \"%1\""));
+        system.Registry.Add(@"HKLM\Software\Classes\Shared.Page\shell\print\command", ("", $"\"{other}\" \"%1\""));
+        var found = Assert.Single(await Find(system)).Leftovers;
+        Assert.Equal([@"HKCU\Software\Classes\Ink.Page"], found.Where(one => one.Path.Contains("Classes", StringComparison.Ordinal)).Select(one => one.Path));
+    }
+
+    [Fact]
+    public async Task ADriveThatIsNotConnectedIsNoMissingUninstaller()
+    {
+        using var system = new StandIn(SystemKind.Windows);
+        string free = Enumerable.Range('D', 23).Select(letter => (char)letter + @":\").FirstOrDefault(drive => !Directory.Exists(drive)) ?? @"Q:\";
+        system.Registry.Add(@"HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall\Driftwood", ("DisplayName", "Driftwood"), ("InstallLocation", free + "Driftwood"), ("UninstallString", $"\"{free}Driftwood\\unins.exe\""));
+        var app = Assert.Single(await system.Engine.ListAsync());
+        Assert.False(UninstallEngine.HasNoUninstaller(app));
+        Assert.Equal("The drive it was installed on is not connected.", (await system.Engine.RemoveAsync(app, quiet: false)).Message);
+        Assert.Empty(await Find(system));
+    }
+
+    [Fact]
     public async Task FindsByNameAndIsNeverSure()
     {
         using var system = new StandIn(SystemKind.Windows);
@@ -93,7 +149,10 @@ public class GoneTests
         foreach (var id in new[] { "com.inkwelllabs.inkwell", "com.inkwelllabs.inkwell.share", "com.potter.kiln.widget", "com.potter.glaze", "com.apple.mail", "com.elsewhere.tool" })
             system.Write($"home/me/Library/Containers/{id}/Data/x");
         system.Write("home/me/Library/Caches/com.inkwelllabs.inkwell/cache.db");
-        system.Commands.Answering = (command, words) => command != "mdfind" ? null : words[0].Contains("elsewhere", StringComparison.Ordinal) ? "/Users/me/Tools/Tool.app\n" : "\n";
+        // It finds nothing at all, not even what is here. So it is not asked about the others.
+        system.Commands.Answering = (command, _) => command == "mdfind" ? "" : null;
+        Assert.Empty(await Find(system));
+        system.Commands.Answering = (command, words) => command != "mdfind" ? null : words[0].Contains("elsewhere", StringComparison.Ordinal) ? "/Users/me/Tools/Tool.app\n" : words[0].Contains("'com.potter.kiln'", StringComparison.Ordinal) ? "/Applications/Kiln.app\n" : "\n";
         var (app, found) = Assert.Single(await Find(system));
         Assert.Equal("Inkwell", app.Name);
         Assert.Equal(3, found.Count);
@@ -110,6 +169,9 @@ public class GoneTests
         system.Write("home/me/.var/app/org.inkwell.Inkwell/config/x");
         system.Write("home/me/.local/share/applications/quill.desktop", $"[Desktop Entry]\nType=Application\nName=Quillstone\nExec=\"{system.At("home/me/Apps/Quillstone.AppImage").Replace('\\', '/')}\" %U\n");
         system.Make("home/me/Apps");
+        // An empty folder can be where a stick was.
+        Assert.Equal(Confidence.Likely, Assert.Single((await Find(system)).Single(one => one.App.Name == "Quillstone").Leftovers).Confidence);
+        system.Write("home/me/Apps/Other.AppImage");
         // Without an answer from Flatpak all of its apps would look gone.
         var found = await Find(system);
         Assert.DoesNotContain(found, one => one.App.Name == "Inkwell");

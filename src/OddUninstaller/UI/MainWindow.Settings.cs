@@ -69,7 +69,7 @@ public partial class MainWindow
         SettingsList.Children.Add(Parts.Card(this, "\uE945", Parts.T("No animations"), Parts.T("Pages and menus are there at once."), Switch(_settings.DisableAnimations, on => Motion.Disabled = _settings.DisableAnimations = on)));
 
 #if WINDOWS
-        SettingsList.Children.Add(Parts.Card(this, "\uE700", Parts.T("In the menu of files"), Parts.T("Right-click a program or its shortcut to remove it. Windows 11 has it under Show more options."), MenuSwitch()));
+        SettingsList.Children.Add(Parts.Card(this, "\uE700", Parts.T("In the right-click menu"), Parts.T("Right-click a program or its shortcut to remove it. Windows 11 has it under Show more options."), MenuSwitch()));
 #endif
         if (TerminalCommand.IsPossible)
         {

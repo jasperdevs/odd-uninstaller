@@ -200,5 +200,5 @@ internal static partial class Parts
 
     public static string TrashName => T(Trash);
     /// <summary>In the middle of a sentence, which every language words differently, so they are whole sentences.</summary>
-    public static string PutBackHint => T(SeparateRows ? "What you remove goes to the Recycle Bin or a backup, and can be put back." : "What you remove goes to the Trash or a backup, and can be put back.");
+    public static string PutBackHint => T(SeparateRows ? "What you remove goes to the Recycle Bin or a backup. It can be put back from there." : "What you remove goes to the Trash or a backup. It can be put back from there.");
 }

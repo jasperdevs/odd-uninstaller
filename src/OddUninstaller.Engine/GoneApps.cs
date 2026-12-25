@@ -39,14 +39,32 @@ internal sealed class GoneApps(Computer computer, IReadOnlyList<InstalledApp> in
         try
         {
             program = Environment.ExpandEnvironmentVariables(program.Trim('"', ' '));
-            if (!Path.IsPathFullyQualified(program) || program.StartsWith(@"\\", StringComparison.Ordinal) || File.Exists(program))
+            if (!Path.IsPathFullyQualified(program) || File.Exists(program) || !Files.StaysConnected(program))
                 return;
             folder = Files.GoneFolder(Path.GetFullPath(program));
+            if (folder is not null && entry is not null && !WasIn(folder, Path.GetFullPath(program), entry))
+                return;
         }
         catch (ArgumentException) { return; }
         if (folder is null || _protection.Refuse(folder) is not null || _gone.ContainsKey(folder))
             return;
         _gone[folder] = entry is null ? Called(Names.WithoutVersion(name)) with { Id = "gone:" + folder, Location = folder } : entry with { Source = AppSource.Gone, Location = folder };
+    }
+
+    /// <summary>
+    /// Whether the folder that is gone was that of the app. Many uninstallers are kept somewhere else, like in Package Cache,
+    /// and when something cleans that up, the app is still there.
+    /// </summary>
+    private bool WasIn(string gone, string program, InstalledApp entry)
+    {
+        if (entry.Places.Any(File.Exists) || entry.IconPath is { } icon && File.Exists(WindowsApps.IconFile(icon)))
+            return false;
+        if (computer.Registry.Text(entry.RegistryKey!, "InstallLocation")?.Trim(' ', '"') is { Length: > 3 } said)
+            return Path.IsPathFullyQualified(said) && !Files.Exists(said) && (_protection.IsInside(program, said) || Files.GoneFolder(Path.Combine(said, "x")) is not null);
+        for (var folder = Path.GetDirectoryName(program); folder is not null && folder.Length >= gone.Length; folder = Path.GetDirectoryName(folder))
+            if (WindowsApps.NameFits(Path.GetFileName(folder), entry.Name, entry.Publisher))
+                return true;
+        return false;
     }
 
     private static string? Program(string? command) => UninstallCommand.Split(command, File.Exists)?.Program;
@@ -98,15 +116,20 @@ internal sealed class GoneApps(Computer computer, IReadOnlyList<InstalledApp> in
             foreach (var item in Files.Folders(Path.Combine(_paths.Library, place)))
                 if (Identifier(Path.GetFileName(item)) is { } id)
                     ids.Add(id);
+        // Only when it knows one that is here for sure, it can be believed about the others.
+        if (ids.Count == 0 || installed.FirstOrDefault(app => app is { Source: AppSource.MacApp, SystemName: not null }) is not { } here || await AskAsync(here.SystemName!).ConfigureAwait(false) is not { Length: > 0 })
+            return;
         // com.foo.app.helper goes with com.foo.app.
         foreach (var id in ids.Where(id => !ids.Any(other => id.Length > other.Length && id.StartsWith(other + ".", StringComparison.OrdinalIgnoreCase))).Take(300))
         {
             stop.ThrowIfCancellationRequested();
             // An app can be anywhere on a Mac. Spotlight knows them all, and when it does not answer nothing is said.
-            var known = await computer.Commands.RunAsync("mdfind", [$"kMDItemCFBundleIdentifier == '{id}'c"], stop, TimeSpan.FromSeconds(10)).ConfigureAwait(false);
-            if (known.Ok && known.Output.Trim().Length == 0)
+            if (await AskAsync(id).ConfigureAwait(false) is "")
                 _gone.TryAdd(id, Called(Said(id)) with { Id = "gone:" + id, SystemName = id });
         }
+
+        async Task<string?> AskAsync(string id) =>
+            await computer.Commands.RunAsync("mdfind", [$"kMDItemCFBundleIdentifier == '{id}'c"], stop, TimeSpan.FromSeconds(10)).ConfigureAwait(false) is { Ok: true } known ? known.Output.Trim() : null;
     }
 
     /// <summary>The identifier in a name like com.foo.app.savedState, when it can only be that of an app that is not here.</summary>

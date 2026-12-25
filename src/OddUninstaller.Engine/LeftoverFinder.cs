@@ -8,19 +8,19 @@ namespace OddUninstaller.Engine;
 public sealed class SearchMemory(Computer computer)
 {
     private Task<IReadOnlyList<ScheduledTask>>? _tasks;
-    private List<(string Key, bool IsProgram, string Program)>? _openers;
+    private List<(string Key, bool IsProgram, IReadOnlyList<string> Programs)>? _openers;
     private IReadOnlyList<HiddenProgram>? _hidden;
 
     public IReadOnlyList<HiddenProgram> Hidden => _hidden ??= computer.Kind == SystemKind.Windows ? new WindowsApps(computer, null).Hidden() : [];
 
     public Task<IReadOnlyList<ScheduledTask>> TasksAsync(CancellationToken stop) => _tasks ??= ScheduledTasks.ListAsync(computer.Commands, stop);
 
-    /// <summary>Every entry that says with which program files or links of a kind are opened.</summary>
-    public IReadOnlyList<(string Key, bool IsProgram, string Program)> Openers()
+    /// <summary>Every entry that says with which programs files or links of a kind are opened, printed, and so on.</summary>
+    public IReadOnlyList<(string Key, bool IsProgram, IReadOnlyList<string> Programs)> Openers()
     {
         if (_openers is not null)
             return _openers;
-        var all = new List<(string, bool, string)>();
+        var all = new List<(string, bool, IReadOnlyList<string>)>();
         foreach (var hive in (string[])["HKCU", "HKLM"])
         {
             string classes = hive + @"\Software\Classes";
@@ -35,13 +35,11 @@ public sealed class SearchMemory(Computer computer)
 
         void Add(string key, bool isProgram)
         {
-            foreach (var verb in (string[])["open", "edit", "play"])
-                if (computer.Registry.Text($@"{key}\shell\{verb}\command", "") is { } command)
-                {
-                    if (UninstallCommand.Split(command, File.Exists)?.Program is { } program)
-                        all.Add((key, isProgram, program));
-                    return;
-                }
+            // One without a program is done by Windows or by another app, and stays an empty one here.
+            var programs = computer.Registry.SubKeys(key + @"\shell").Where(verb => computer.Registry.KeyExists($@"{key}\shell\{verb}\command"))
+                .Select(verb => UninstallCommand.Split(computer.Registry.Text($@"{key}\shell\{verb}\command", ""), File.Exists)?.Program ?? "").ToList();
+            if (programs.Count > 0)
+                all.Add((key, isProgram, programs));
         }
     }
 }
@@ -178,7 +176,7 @@ public sealed class LeftoverFinder(Computer computer, Footprint footprint, IRead
                 return (Confidence.Likely, "It has the name of the app, but another app here is called almost the same.");
             if (PackageThatUses(name) is not null)
                 return (Confidence.Likely, "It has the name of the app, but a package that is still here could use it too.");
-            return (Confidence.Sure, "It has exactly the name of the app, and no other app here is called that.");
+            return (Confidence.Sure, _app.Source == AppSource.Gone ? "It has exactly the name of the app. A copy of the app somewhere else could still use it." : "It has exactly the name of the app, and no other app here is called that.");
         }
 
         if (shared || IsPublisher(name))
@@ -258,7 +256,7 @@ public sealed class LeftoverFinder(Computer computer, Footprint footprint, IRead
 
         // What leads to a folder that is gone does nothing any more, whatever that folder was called.
         if (_app.Source == AppSource.Gone)
-            _inFolder = Confidence.Sure;
+            _inFolder = _app.Location is { } lost && !Files.IsOnSystemDrive(lost) ? Confidence.Likely : Confidence.Sure;
         stop.ThrowIfCancellationRequested();
         Shortcuts(IsInApp);
         if (_app.Source == AppSource.Store)
@@ -341,7 +339,7 @@ public sealed class LeftoverFinder(Computer computer, Footprint footprint, IRead
 
         // Its entry in the list of installed apps, when the uninstaller did not take it along.
         if (_app.RegistryKey is { } own)
-            Key(own, Confidence.Sure, "It is what shows the app in the list of installed apps.");
+            Key(own, _app.Source == AppSource.Gone ? _inFolder : Confidence.Sure, "It is what shows the app in the list of installed apps.");
 
         foreach (var (root, publishers) in new[] { (@"HKCU\Software", true), (@"HKLM\Software", true), (@"HKLM32\Software", true) })
             foreach (var name in registry.SubKeys(root))
@@ -368,8 +366,9 @@ public sealed class LeftoverFinder(Computer computer, Footprint footprint, IRead
         }
 
         if (_app.Location is not null)
-            foreach (var (key, isProgram, program) in _memory.Openers())
-                if (isInApp(program))
+            foreach (var (key, isProgram, programs) in _memory.Openers())
+                // Another app may have added its own way to open them.
+                if (programs.All(isInApp))
                     Key(key, _inFolder, isProgram ? "It opens files with a program from the folder of the app." : "It opens files or links with a program from the folder of the app.");
 
         const string firewall = @"HKLM\SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\FirewallRules";
@@ -510,7 +509,8 @@ public sealed class LeftoverFinder(Computer computer, Footprint footprint, IRead
                 foreach (var (folder, starts) in new[] { (Path.Combine(_paths.DataHome, "applications"), false), (Path.Combine(_paths.ConfigHome, "autostart"), true) })
                     foreach (var file in Files.FilesIn(folder))
                         if (file.EndsWith(".desktop", StringComparison.Ordinal) && DesktopEntry.Read(file)?.ProgramPath == lost)
-                            Add(starts ? LeftoverKind.StartupEntry : LeftoverKind.Shortcut, file, Confidence.Sure, "It opens an app that is gone.");
+                            // An empty folder can also be the place of a stick that is not connected.
+                            Add(starts ? LeftoverKind.StartupEntry : LeftoverKind.Shortcut, file, Files.IsEmptyFolder(Path.GetDirectoryName(lost)!) ? Confidence.Likely : Confidence.Sure, "It opens an app that is gone.");
                 break;
             case AppSource.Gone when _app.SystemName is { } id:
                 Add(LeftoverKind.Folder, Path.Combine(home, ".var", "app", id), Confidence.Likely, "Flatpak kept the data of this app in it, and the app is not installed.");

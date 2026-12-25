@@ -25,8 +25,10 @@ public partial class MainWindow
     {
         _list = new AppList(_icons, this);
         ListHost.Children.Add(_list);
-        _list.RemoveClicked += app => _ = StartRemovalAsync([app]);
+        // In a row that is ticked, together with others, it means all of them, as in a list of files.
+        _list.RemoveClicked += app => _ = StartRemovalAsync(_list.Ticked.Contains(app.Id) ? [.. _apps.Where(one => _list.Ticked.Contains(one.Id))] : [app]);
         _list.TicksChanged += ShowSelection;
+        _list.Opened += app => _ = ShowDetailsAsync(app);
         _list.MenuAsked += (app, beside) => OpenMenu(MenuOf(app), beside);
         FillSort();
         SummaryText.Text = Parts.T("Looking for apps...");
@@ -143,7 +145,7 @@ public partial class MainWindow
         if (!_loaded)
             return;
         var picked = Pick(_apps, SearchBox.Text, (SourceCombo.SelectedItem as ComboBoxItem)?.Tag as string, _settings.Sort);
-        _list.NeedsDate = _settings.Sort == SortBy.Installed;
+        _list.Sort = _settings.Sort;
         _list.Show(picked, toTop);
         long size = picked.Sum(app => app.SizeBytes ?? 0);
         string count = picked.Count == 1 ? Parts.T("1 app") : LocalizationService.Format("{0} apps", picked.Count);
@@ -169,7 +171,7 @@ public partial class MainWindow
         SelectionBar.Visibility = ticked.Count > 0 || _notice is not null ? Visibility.Visible : Visibility.Collapsed;
         if (ticked.Count == 0)
         {
-            SelectionBar.Child = _notice is { } notice ? Notice(notice.Text, notice.Entries) : null;
+            SelectionBar.Child = _notice is { } notice ? Notice(notice.Text, notice.Itself, notice.Entries) : null;
             return;
         }
 

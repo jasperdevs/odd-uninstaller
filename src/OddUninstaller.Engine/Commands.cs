@@ -595,7 +595,7 @@ internal sealed class CommandWork(Func<UninstallEngine> make, CommandHost host, 
         var outcome = await Engine.RemoveAsync(app, silent);
         if (!outcome.Removed)
         {
-            Trouble(one, outcome.Cancelled ? "It was canceled." : UninstallEngine.HasNoUninstaller(app) ? "Its uninstaller is missing. Add --force to remove its files and settings without it." : outcome.Message ?? $"It was not removed. Its uninstaller ended with code {outcome.ExitCode}.");
+            Trouble(one, outcome.Cancelled ? "It was canceled." : UninstallEngine.HasNoUninstaller(app) || outcome.Message == "Its uninstaller is missing." ? "Its uninstaller is missing. Add --force to remove its files and settings without it." : outcome.Message ?? $"It was not removed. Its uninstaller ended with code {outcome.ExitCode}.");
             return;
         }
 

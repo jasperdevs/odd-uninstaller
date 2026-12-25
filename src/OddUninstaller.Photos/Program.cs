@@ -76,6 +76,7 @@ async Task TakeAll()
     foreach (string name in (string[])["Remove Inkwell", "Remove Fieldbook", "Cadence Player", "Fieldbook"])
         Place(window, name, Named<Control>(window, name));
     Place(window, "Sort by", window.SortCombo);
+    Place(window, "More Inkwell", Named<Control>(window, "More Inkwell"));
     var list = All<ScrollViewer>(window.List).First();
     for (int i = 1; i <= 8; i++)
     {
@@ -103,6 +104,7 @@ async Task TakeAll()
     await Take(window, "details");
     window.LeftoversTab.IsChecked = true;
     await Take(window, "leftovers-page");
+    Place(window, "Look", Button(window, "Look"));
     _ = window.LookForGoneAsync(null);
     await Until(() => Shows(window, "selected"));
     await Take(window, "gone");

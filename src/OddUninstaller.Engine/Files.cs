@@ -94,6 +94,25 @@ public static class Files
         }
     }
 
+    /// <summary>Whether a path is on a drive that does not come and go. A stick or a share can be another one tomorrow.</summary>
+    public static bool StaysConnected(string path)
+    {
+        if (!OperatingSystem.IsWindows())
+            return true;
+        try
+        {
+            return !path.StartsWith(@"\\", StringComparison.Ordinal) && Path.GetPathRoot(path) is { Length: > 0 } root && new DriveInfo(root).DriveType == DriveType.Fixed;
+        }
+        catch (ArgumentException) { return false; }
+    }
+
+    /// <summary>
+    /// Whether it is on the drive that Windows is on. Any other could be a disk that was changed for another one, so what is
+    /// missing there is not surely gone.
+    /// </summary>
+    public static bool IsOnSystemDrive(string path) =>
+        !OperatingSystem.IsWindows() || string.Equals(Path.GetPathRoot(path), Path.GetPathRoot(Environment.SystemDirectory), StringComparison.OrdinalIgnoreCase);
+
     /// <summary>The highest folder on the way to a file that is gone. Null when its folder is there, or nobody can say.</summary>
     public static string? GoneFolder(string file)
     {

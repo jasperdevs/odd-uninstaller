@@ -115,7 +115,7 @@ internal static class Demo
         }
 
         // In the order it was asked, which is that of the folder and another one on every system.
-        system.Commands.Answering = (command, arguments) => command == "mdfind" ? "" : command != "mdls" ? null : string.Join('\0', arguments.Skip(3).Select(path =>
+        system.Commands.Answering = (command, arguments) => command == "mdfind" ? arguments[0].Contains("saltmarsh", StringComparison.OrdinalIgnoreCase) || arguments[0].Contains("wren", StringComparison.OrdinalIgnoreCase) ? "" : "/Applications/Here.app" : command != "mdls" ? null : string.Join('\0', arguments.Skip(3).Select(path =>
             Apps.FirstOrDefault(app => app.Name == Path.GetFileNameWithoutExtension(path))?.UsedDaysAgo is { } days ? Now.AddDays(-days).ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + " +0000" : "(null)"));
         const string library = "home/me/Library/";
         Large(system, library + "Application Support/Inkwell/library.db", 38);

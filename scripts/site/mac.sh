@@ -49,13 +49,15 @@ SHOW
 chmod +x "$RUNNER_TEMP/show.sh"
 "$RUNNER_TEMP/screen" terminal "$RUNNER_TEMP/Pictures.terminal" "$RUNNER_TEMP/show.sh"
 shown() { for _ in $(seq 80); do [ -e "$RUNNER_TEMP/shown-$1" ] && return; sleep 0.5; done; return 1; }
-open "$RUNNER_TEMP/Pictures.terminal"
-if ! shown 0; then
-    # Some Macs ask before they start what is in a profile.
-    screencapture -x "$out/screen-terminal-1.png"
-    osascript -e 'tell application "Terminal" to do script "exec bash '"$RUNNER_TEMP/show.sh"'"' -e 'tell application "Terminal" to set current settings of front window to settings set "Pictures"' || true
-    shown 0 || { screencapture -x "$out/screen-terminal-2.png"; echo "Terminal did not start."; exit 1; }
-fi
+# On a slow machine its first start can hang. Then it is ended and starts again.
+for try in 1 2 3 4; do
+    open "$RUNNER_TEMP/Pictures.terminal"
+    shown 0 && break
+    screencapture -x "$out/screen-terminal-$try.png"
+    [ $try = 4 ] && { echo "Terminal did not start."; exit 1; }
+    killall Terminal || true
+    sleep 5
+done
 for step in 0 1 2 3 4 5; do
     shown $step
     sleep 1

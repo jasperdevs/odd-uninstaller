@@ -210,6 +210,15 @@ public sealed class Protection
         @"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\FirewallRules", @"Software\RegisteredApplications",
     ];
 
+    /// <summary>Kinds of files and links that Windows itself comes with. An app can take one over, but it is not the app's.</summary>
+    private static readonly HashSet<string> WindowsTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Unknown", "AllFilesystemObjects", "SystemFileAssociations", "DesktopBackground", "LibraryFolder", "Network", "Printers", "CompressedFolder", "InternetShortcut", "Paint.Picture", "TIFImage.Document",
+        "txtfile", "inifile", "inffile", "batfile", "cmdfile", "comfile", "exefile", "dllfile", "sysfile", "scrfile", "piffile", "lnkfile", "regfile", "mscfile", "cplfile", "drvfile", "ocxfile", "htmlfile", "mhtmlfile", "xmlfile", "xslfile", "cssfile", "svgfile",
+        "jpegfile", "pngfile", "giffile", "icofile", "curfile", "anifile", "emffile", "wmffile", "fonfile", "ttffile", "otffile", "ttcfile", "pfmfile", "rtffile", "chm.file", "hlpfile", "VBSFile", "VBEFile", "JSFile", "JSEFile", "WSFFile", "WSHFile", "Msi.Package", "Msi.Patch",
+        "http", "https", "ftp", "file", "mailto", "news", "nntp", "snews", "ldap", "tel", "sms", "callto", "webcal", "telnet", "tn3270", "rlogin", "search", "search-ms", "ms-settings", "res", "about", "javascript", "vbscript", "mk",
+    };
+
     private static string WithoutHive(string key) => key.IndexOf('\\') is > 0 and var at ? key[(at + 1)..] : "";
 
     /// <summary>Why this registry key may not be removed, or null when it may. Only a few places are allowed at all.</summary>
@@ -225,7 +234,7 @@ public sealed class Protection
                 return Names.Key(Last(inside)).Length > 0 ? null : "The key is not exact.";
         // A file type or link type of the app: Software\Classes\Name.
         if (IsDirectChild(inside, @"Software\Classes"))
-            return Last(inside).StartsWith('.') || Last(inside) is "*" or "CLSID" or "Interface" or "TypeLib" or "AppID" or "Directory" or "Folder" or "Drive" or "Applications" or "Local Settings" ? "Several apps use it." : null;
+            return Last(inside).StartsWith('.') || Last(inside) is "*" or "CLSID" or "Interface" or "TypeLib" or "AppID" or "Directory" or "Folder" or "Drive" or "Applications" or "Local Settings" ? "Several apps use it." : WindowsTypes.Contains(Last(inside)) ? "It belongs to the system." : null;
         foreach (var root in SoftwareRoots)
         {
             if (!key.StartsWith(root + "\\", StringComparison.OrdinalIgnoreCase))

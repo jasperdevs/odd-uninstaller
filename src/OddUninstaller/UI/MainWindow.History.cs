@@ -42,7 +42,7 @@ public partial class MainWindow
         var removed = entry.Items.Where(item => item.Error is null).ToList();
         string things = removed.Count switch { 0 => "", 1 => Parts.T("1 leftover"), _ => LocalizationService.Format("{0} leftovers", removed.Count) };
         string when = Parts.Day(entry.When, now) + " " + entry.When.ToString("t", CultureInfo.CurrentCulture);
-        var about = new TextBlock { Text = string.Join("  ·  ", new[] { entry.Version, when, things, removed.Count > 0 && removed.All(item => item.Restored) ? Parts.T("Put back") : null }.Where(part => !string.IsNullOrEmpty(part))) };
+        var about = new TextBlock { Text = string.Join("  ·  ", new[] { entry.Version, when, things, removed.Count > 0 && removed.All(item => item.Restored) ? Parts.T("It was put back") : null }.Where(part => !string.IsNullOrEmpty(part))) };
         AutomationProperties.SetLiveSetting(about, AutomationLiveSetting.Polite);
         if (_undoing.Contains(entry.Id))
             about.Text = Parts.T("Putting it back...");
@@ -99,7 +99,7 @@ public partial class MainWindow
             LocalizationService.SetIsLeftToRight(path, true);
             path.Margin = new Thickness(0, 8, 0, 0);
             list.Children.Add(path);
-            string state = item.Error ?? (item.Restored ? "Put back" : UninstallEngine.CanUndo(item) ? "Can be put back" : "Can't be put back");
+            string state = item.Error ?? (item.Restored ? "It was put back" : UninstallEngine.CanUndo(item) ? "Can be put back" : "Can't be put back");
             list.Children.Add(Parts.Text(Kind(item.Kind) + ". " + Parts.T(state), Sizes.SmallText, quiet: true));
         }
 

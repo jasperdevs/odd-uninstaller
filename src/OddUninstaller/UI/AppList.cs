@@ -60,8 +60,11 @@ internal sealed class AppList : Grid
 
     public DateTime Now { get; set; } = DateTime.Now;
 
-    /// <summary>When the list is in the order of that date, it is there in a small window, too.</summary>
-    public bool NeedsDate { get; set; }
+    /// <summary>What the list is in the order of. That is always there, in a small window under the name.</summary>
+    public SortBy Sort { get; set; }
+
+    /// <summary>A row was clicked twice.</summary>
+    public event Action<InstalledApp>? Opened;
 
     public IReadOnlyCollection<string> Ticked => _ticked;
     /// <summary>As they are shown.</summary>
@@ -303,10 +306,21 @@ internal sealed class AppList : Grid
             _tick.Checked += (_, _) => Ticked(true);
             _tick.Unchecked += (_, _) => Ticked(false);
             _remove.Click += (_, _) => { if (App is { } app) _list.RemoveClicked?.Invoke(app); };
-            // Anywhere on the row ticks it, as in a list of files.
+            // Anywhere on the row ticks it, as in a list of files. A second click takes that back and opens the app's page.
+            bool opened = false;
+            Box.MouseLeftButtonDown += (_, e) =>
+            {
+                opened = e.ClickCount == 2;
+                if (!opened || App is not { } app)
+                    return;
+                if (!app.IsProtected)
+                    _list.Clicked(app);
+                e.Handled = true;
+                _list.Opened?.Invoke(app);
+            };
             Box.MouseLeftButtonUp += (_, e) =>
             {
-                if (App is not { IsProtected: false } app)
+                if (opened || App is not { IsProtected: false } app)
                     return;
                 _list.Clicked(app);
                 e.Handled = true;
@@ -337,10 +351,10 @@ internal sealed class AppList : Grid
             App = app;
             Box.Visibility = Visibility.Visible;
             _name.Text = app.Name;
-            About(dated: _dated);
             _name.ToolTip = app.Location;
             _size.Text = Parts.Size(app.SizeBytes);
             _used.Text = Parts.Used(app.LastUsed, _list.Now);
+            About();
             _tick.IsEnabled = _remove.IsEnabled = !app.IsProtected;
             ShowTick(_list._ticked);
             string what = $"{app.Name}, {_about.Text}, {_size.Text}, {_used.Text}";
@@ -357,14 +371,16 @@ internal sealed class AppList : Grid
             });
         }
 
-        private bool _dated;
+        /// <summary>What there is room for.</summary>
+        private (bool Date, bool Size, bool Used) _fits;
 
-        private void About(bool dated)
+        private void About()
         {
             if (App is not { } app)
                 return;
             string? day = Parts.Day(app.InstalledOn, _list.Now);
-            string?[] parts = _list.NeedsDate ? [day, app.Publisher, app.Version] : [app.Publisher, app.Version, dated ? day : null];
+            string? first = _list.Sort switch { SortBy.Installed => day, SortBy.Size when !_fits.Size => _size.Text, SortBy.LastUsed when !_fits.Used => _used.Text, _ => null };
+            string?[] parts = [first, app.Publisher, app.Version, _fits.Date && _list.Sort != SortBy.Installed ? day : null];
             _about.Text = app.ProtectedBecause is { } reason ? Parts.T(reason) : string.Join("  ·  ", parts.Where(part => !string.IsNullOrEmpty(part)));
         }
 
@@ -377,8 +393,13 @@ internal sealed class AppList : Grid
         public void Fit(double width, bool last)
         {
             Box.Width = width;
-            if (_dated != width >= ShowsDateFrom)
-                About(dated: _dated = width >= ShowsDateFrom);
+            var fits = (width >= ShowsDateFrom, width >= ShowsSizeFrom, width >= ShowsUseFrom);
+            if (_fits != fits)
+            {
+                _fits = fits;
+                About();
+            }
+
             _size.Visibility = width >= ShowsSizeFrom ? Visibility.Visible : Visibility.Collapsed;
             _used.Visibility = width >= ShowsUseFrom && _used.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             _separator.Visibility = last ? Visibility.Collapsed : Visibility.Visible;

@@ -1,7 +1,30 @@
 # What's new
 
-## 0.1.1
+## 0.2.0
 
+New
+
+- A Leftovers page, for apps that were removed with something else or just deleted
+- Details of each app: its version, its folder, its page on the internet, and all that belongs to it
+- A menu for each app and for the whole list, also with a right click
+- Select all, or several in a row with Shift
+- Save the list as a table or as text
+- Changes or repairs a program, when its maker offers that
+- On Windows, an entry in the menu of files, if you turn it on
+- New commands: `show`, `change`, and `clean`
+
+Better
+
+- After a removal you are back in the list at once, with a line that says what was done
+- The list is there much sooner on a PC with many Store apps
+- An app whose uninstaller is missing goes straight to its files
+- It says so when the computer has to be restarted, or when the drive of an app is not connected
+
+Fixed
+
+- Pages no longer slide over the title
+- Another removal can start as soon as one is done, wherever you were
+- What is ticked stays ticked when you remove something else
 - On a Mac, the title of the page now follows a removal until it is done
 
 ## 0.1.0

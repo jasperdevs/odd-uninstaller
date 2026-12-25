@@ -8,14 +8,15 @@ the window is not in it, and when a command in it does not exist.
 | `Apps`: the list | `list` |
 | Search | `list TEXT` |
 | `Look for its leftovers`, when nothing has that name | `leftovers`, `clean NAME` |
-| `Show details` on an app, `Back to apps`, `Copy details` | `show NAME` |
+| `Show details` on an app or a double click, `Back to apps`, `Copy details` | `show NAME` |
 | `Open its folder`, `Open its website`, `Look it up online` | `show NAME` shows the folder and the address |
 | `Change or repair` | `change NAME` |
 | `Remove without its uninstaller` | `remove NAME --force` |
 | `Select all`, Ctrl+A, and Shift with a click | not needed: a pattern such as `'Contoso *'` names several |
 | `Save the list` | `list --csv > apps.csv` |
-| `Read the list again` | not needed: a command always reads it |
+| `Refresh the list` | not needed: a command always reads it |
 | `Leftovers`: `Look for all of them` | `leftovers`, `clean` |
+| `Show it`, for an app that is still installed | `list NAME` |
 | `Look`, `Look for one app` | `clean NAME`. `--dry-run` only shows it |
 | `Finish that first. You find it under {0}.` | not needed: commands run beside each other |
 | `Name`, `Size`, `Date installed`, `Last used` | `list --sort name`, `size`, `installed`, `used` |
@@ -30,25 +31,26 @@ the window is not in it, and when a command in it does not exist.
 | `Close it`, for an app that is open | `remove NAME`, which asks |
 | `End it`, for an app that does not close | `remove NAME --end` |
 | `Stop` | Ctrl+C. What is running is finished first |
+| `Stop waiting`, when an uninstaller takes long | Ctrl+C, two times |
 | `Try again` | the same command again |
 | `Remove it anyway` | `remove NAME --force` |
 | `Continue` | not needed: `remove` goes on with the apps that are gone |
 | Leftovers with their reasons | `leftovers NAME` |
-| A tick on a leftover | `remove NAME --with PATH` |
+| A tick on a leftover, `Select all` beside a group | `remove NAME --with PATH` |
 | A tick taken away | `remove NAME --without PATH` |
 | `Keep all`, `Cancel` | `remove NAME --keep`, or no to the question |
 | `Back to apps`, `Back`, `Close`, `Close anyway` | not needed: there is no window |
 | `This is what happened`, when something breaks | the error output |
 | `History` | `history` |
 | `Show details` | `history ID` |
-| `Put it back`, `Put back` | `undo`, `undo ID` |
+| `Put it back`, `Put leftovers back`, `Put back` | `undo`, `undo ID` |
 | `Forget`, `Forget this entry` | `forget ID` |
 | `Settings` | `settings` |
 | `Quiet uninstallers` | `settings silent on`, or `remove NAME --silent` for one time |
 | `Language` | `settings language CODE` |
 | `Size of the interface` | `settings size 125` |
 | `No animations` | `settings animations off` |
-| `In the menu of files` (Windows) | `settings menu on` |
+| `In the right-click menu` (Windows) | `settings menu on` |
 | `Use in the terminal`, `Use it` on a Mac's first start | `settings terminal on` |
 | `Look for updates` in the settings | `settings updates off` |
 | `Show what is new` | `settings news off`. The news themselves: `news` |

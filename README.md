@@ -76,13 +76,19 @@ chmod +x App-OddUninstaller-Linux-x64.AppImage
       Search by name or maker. Sort by size or date, and on Windows and Mac by when you last opened it.
     </td>
     <td width="33%" valign="top">
+      <img src="site/public/assets/site/details.webp" alt="" width="100%" />
+      <strong>Everything about an app</strong>
+      <br />
+      Its version, its folder, when you last used it, and all that belongs to it. Looking changes nothing.
+    </td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top">
       <img src="site/public/assets/site/mac.webp" alt="" width="100%" />
       <strong>Drag an app onto it</strong>
       <br />
       On a Mac, drop an app on the window to see everything that belongs to it.
     </td>
-  </tr>
-  <tr>
     <td width="33%" valign="top">
       <img src="site/public/assets/site/linux.webp" alt="" width="100%" />
       <strong>Your package manager does the work</strong>
@@ -95,14 +101,14 @@ chmod +x App-OddUninstaller-Linux-x64.AppImage
       <br />
       Tick all you want gone. They are removed one after another, without questions where their uninstallers allow it.
     </td>
+  </tr>
+  <tr>
     <td width="33%" valign="top">
       <img src="site/public/assets/site/problems.webp" alt="" width="100%" />
       <strong>Broken uninstallers</strong>
       <br />
       If a Windows program's own uninstaller fails, OddUninstaller can remove the program without it.
     </td>
-  </tr>
-  <tr>
     <td width="33%" valign="top">
       <img src="site/public/assets/site/leftovers.webp" alt="" width="100%" />
       <strong>It tells you why</strong>
@@ -115,31 +121,25 @@ chmod +x App-OddUninstaller-Linux-x64.AppImage
       <br />
       What only looks like it belongs to the app is shown too, but it stays unless you tick it.
     </td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top">
+      <img src="site/public/assets/site/gone.webp" alt="" width="100%" />
+      <strong>Also for apps that are gone</strong>
+      <br />
+      Deleted an app by hand? It finds the shortcuts, startup entries, and settings that are still there.
+    </td>
     <td width="33%" valign="top">
       <img src="site/public/assets/site/done.webp" alt="" width="100%" />
       <strong>Changed your mind?</strong>
       <br />
-      One click puts the leftovers back where they were.
-    </td>
-  </tr>
-  <tr>
-    <td width="33%" valign="top">
-      <img src="site/public/assets/site/history.webp" alt="" width="100%" />
-      <strong>A history of what you removed</strong>
-      <br />
-      Files are in the Recycle Bin or Trash, and registry keys in a backup. Put them back later, too.
-    </td>
-    <td width="33%" valign="top">
-      <img src="site/public/assets/site/settings.webp" alt="" width="100%" />
-      <strong>Few settings</strong>
-      <br />
-      Quiet uninstallers, the size of the interface, animations, and updates. That's all.
+      One click puts the leftovers back where they were. The history can do it later, too.
     </td>
     <td width="33%" valign="top">
       <img src="site/public/assets/site/commands.webp" alt="" width="100%" />
       <strong>Works in a terminal</strong>
       <br />
-      List, remove, look for leftovers, and undo with commands. Lists can be JSON for your scripts.
+      Everything the window does has a command. Results can be JSON for your scripts.
     </td>
   </tr>
 </table>
@@ -171,6 +171,12 @@ Remove two apps, with their leftovers:
 
 ```bash
 odduninstaller remove Inkwell 'Kiln Editor'
+```
+
+Clean up after apps that are gone already:
+
+```bash
+odduninstaller clean
 ```
 
 Only look at what would happen:

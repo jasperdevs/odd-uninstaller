@@ -13,6 +13,8 @@ internal sealed class RemovalItem(InstalledApp app)
     public string? Message { get; set; }
     public Footprint? Footprint { get; set; }
     public bool NeedsRestart { get; set; }
+    /// <summary>When its uninstaller was started.</summary>
+    public DateTime? Since { get; set; }
     public IReadOnlyList<Leftover> Leftovers { get; set; } = [];
     /// <summary>Its entry in the history. There from the moment its uninstaller is done.</summary>
     public HistoryEntry? Begun { get; set; }
@@ -42,6 +44,13 @@ internal sealed class Removal(UninstallEngine engine, IReadOnlyList<InstalledApp
     /// <summary>Leaves out the uninstallers from the beginning, because somebody asked for that.</summary>
     public bool Force { get; init; }
     public CancellationTokenSource Stop { get; } = new();
+    private TaskCompletionSource _leave = new();
+
+    /// <summary>
+    /// Goes on without the uninstaller that runs now. It is not ended, because that leaves half an app. But one that hangs
+    /// must not hold up everything else.
+    /// </summary>
+    public void StopWaiting() => _leave.TrySetResult();
 
     /// <summary>An item has another state now. May come from any thread.</summary>
     public event Action<RemovalItem>? Changed;
@@ -85,9 +94,19 @@ internal sealed class Removal(UninstallEngine engine, IReadOnlyList<InstalledApp
                     continue;
                 }
 
+                item.Since = DateTime.UtcNow;
                 Set(item, RemovalState.Removing);
                 // An uninstaller that is ended in the middle leaves half an app. So Stop is only for the ones after it.
-                var outcome = await Task.Run(() => engine.RemoveAsync(item.App, quiet, CancellationToken.None));
+                var work = Task.Run(() => engine.RemoveAsync(item.App, quiet, CancellationToken.None));
+                _leave = new TaskCompletionSource();
+                if (await Task.WhenAny(work, _leave.Task) != work)
+                {
+                    _ = work.ContinueWith(late => Services.Log.Error("removal.late", late.Exception!), CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+                    Set(item, RemovalState.Failed, "Its uninstaller may still be open. Look for its window.");
+                    continue;
+                }
+
+                var outcome = await work;
                 item.NeedsRestart = outcome.NeedsRestart;
                 if (outcome.Removed && !UninstallEngine.IsItsFiles(item.App))
                     item.Begun = Begin(item.App);

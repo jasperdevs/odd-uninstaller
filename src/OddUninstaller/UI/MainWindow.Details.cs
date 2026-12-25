@@ -213,7 +213,7 @@ public partial class MainWindow
     private void MoreButton_Click(object sender, RoutedEventArgs e) => OpenMenu(Menu(
         ("Select all", _apps.Count > 0 ? _list.TickAll : null),
         ("Save the list", _apps.Count > 0 ? SaveList : null),
-        ("Read the list again", () => _ = LoadAppsAsync([]))), (UIElement)sender);
+        ("Refresh the list", () => _ = LoadAppsAsync([]))), (UIElement)sender);
 
     /// <summary>Tests give the path here. Null is no file.</summary>
     internal Func<string?>? AskForFile { get; set; }

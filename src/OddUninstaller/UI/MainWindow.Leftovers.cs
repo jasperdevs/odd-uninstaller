@@ -21,7 +21,7 @@ public partial class MainWindow
     {
         LeftoversList.Children.Clear();
         LeftoversList.Children.Add(Lead("Apps that were removed with something else, or just deleted, leave things behind."));
-        LeftoversList.Children.Add(Parts.Card(this, "\uE721", Parts.T("Look for all of them"), Parts.T("Finds shortcuts, startup entries, services, and settings that lead to apps that are gone."), WindowParts.Answer("Look", () => _ = LookForGoneAsync(null), does: true)));
+        LeftoversList.Children.Add(Parts.Card(this, "\uE721", Parts.T("Look for all of them"), Parts.T("Finds shortcuts, startup entries, services, settings, and folders of apps that are gone."), WindowParts.Answer("Look", () => _ = LookForGoneAsync(null), does: true)));
         var name = new TextBox { PlaceholderText = Parts.T("Name of the app"), Height = Sizes.ControlHeight, FontSize = Sizes.Text, Width = _narrow == true ? 160 : 220 };
         AutomationProperties.SetName(name, Parts.T("Name of the app"));
         var look = WindowParts.Answer("Look", () => _ = LookForGoneAsync(name.Text));
@@ -41,7 +41,7 @@ public partial class MainWindow
     /// <param name="name">Only that app, or all when it is null.</param>
     internal async Task LookForGoneAsync(string? name)
     {
-        if (!MakeRoom())
+        if (IsUpdating() || !MakeRoom())
             return;
 
         LeaveDetailsQuietly();
@@ -56,7 +56,8 @@ public partial class MainWindow
         {
             var (installed, found) = await Task.Run(async () =>
             {
-                var all = _loaded ? _apps : await _engine.ListAsync(stop.Token);
+                // Always the list of now: what was installed since the last time is not gone.
+                var all = await _engine.ListAsync(stop.Token);
                 if (name is null)
                     return (all, await _engine.FindGoneAsync(all, stop.Token));
                 return (all, await _engine.FindGoneAsync(name, all, stop.Token) is { } one ? one.Leftovers.Count > 0 ? [one] : [] : (IReadOnlyList<(InstalledApp, IReadOnlyList<Leftover>)>?)null);
@@ -68,7 +69,12 @@ public partial class MainWindow
             if (found is null)
             {
                 _removalTitle = Parts.T("It is still installed");
-                ShowStep([Lead(LocalizationService.Format("{0} is in the list of apps. Remove it there, and what it leaves behind is found too.", name!))], null, WindowParts.Answer("Back", LeaveRemoval, does: true));
+                ShowStep([Lead(LocalizationService.Format("{0} is in the list of apps. Remove it there, and what it leaves behind is found too.", name!))], null, WindowParts.Answer("Back", LeaveRemoval), WindowParts.Answer("Show it", () =>
+                {
+                    LeaveRemoval();
+                    SearchBox.Text = name!;
+                    Open(AppsTab);
+                }, does: true));
             }
             else if (found.Count == 0)
             {

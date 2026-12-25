@@ -100,11 +100,13 @@ public class WindowTests
                 scroll.ScrollToEnd();
             Take(window, look, dark, "13-unsure");
             Click(window, "Remove");
-            Until(() => Shows(window, "Inkwell is removed, with"));
+            // On a Mac an app is its files, so it comes back whole. An uninstaller takes it away for good.
+            string back = kind == SystemKind.Mac ? "Put it back" : "Put leftovers back";
+            Until(() => All<Wpf.Ui.Controls.Button>(window).Any(one => one.IsVisible && one.Content as string == back));
             Take(window, look, dark, "3-done");
             Until(() => window.Apps.Count == 12);
 
-            Click(window, "Put it back");
+            Click(window, back);
             Until(() => system.Engine.History.Load().Single().Items.Any(item => item.Restored));
             Until(() => !Shows(window, "Putting it back"));
             Take(window, look, dark, "4-history");
@@ -389,6 +391,51 @@ public class WindowTests
         Assert.Equal(["Remove Inkwell?", "Close without cleaning up?", "Close without cleaning up?"], asked);
     });
 
+    /// <summary>Some uninstallers never end. The window goes on without them, and does not end them.</summary>
+    [Fact]
+    public void GoesOnWithoutAnUninstallerThatHangs() => AppThread.Run(() =>
+    {
+        using var system = Demo.Create(SystemKind.Windows);
+        using var end = new ManualResetEventSlim();
+        system.Runner.Uninstall = (_, _) => { end.Wait(TimeSpan.FromMinutes(2)); return new UninstallOutcome(false, 1, null); };
+        var window = Open(system, SystemKind.Windows, false);
+        window.Answers = (_, _, _) => true;
+        window.Patience = TimeSpan.FromMilliseconds(300);
+        _ = window.StartRemovalAsync([window.Apps.Single(app => app.Name == "Inkwell")]);
+        Until(() => Shows(window, "It may have a window behind this one."));
+        Click(window, "Stop waiting");
+        Until(() => Shows(window, "Its uninstaller may still be open. Look for its window."));
+        Click(window, "Back to apps");
+        end.Set();
+        AppThread.Settle();
+        window.Close();
+    });
+
+    /// <summary>What was ticked beside it stays ticked, and Remove in a ticked row means all that are.</summary>
+    [Fact]
+    public void KeepsWhatElseIsTicked() => AppThread.Run(() =>
+    {
+        using var system = Demo.Create(SystemKind.Windows);
+        var window = Open(system, SystemKind.Windows, false);
+        var asked = new List<string>();
+        window.Answers = (title, _, _) => { asked.Add(title); return asked.Count > 2; };
+        string[] ticked = ["Cadence Player", "Fieldbook"];
+        foreach (var app in window.Apps.Where(app => ticked.Contains(app.Name)))
+            window.List.Tick(app.Id, true);
+        void Remove(string name) => All<Wpf.Ui.Controls.Button>(window).First(one => one.IsVisible && System.Windows.Automation.AutomationProperties.GetName(one) == "Remove " + name).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        Remove("Fieldbook");
+        Until(() => asked.Count == 1);
+        AppThread.Settle();
+        Remove("Bluebird Mail");
+        Until(() => asked.Count == 2);
+        AppThread.Settle();
+        Remove("Bluebird Mail");
+        Until(() => window.Apps.All(app => app.Name != "Bluebird Mail"));
+        Until(() => Shows(window, "2 apps selected"));
+        Assert.Equal(["Remove 2 apps?", "Remove Bluebird Mail?", "Remove Bluebird Mail?"], asked);
+        window.Close();
+    });
+
     [Fact]
     public void ClosingWaitsForAnUndo() => AppThread.Run(() =>
     {
@@ -398,10 +445,10 @@ public class WindowTests
         _ = window.StartRemovalAsync([window.Apps.Single(app => app.Name == "Inkwell")]);
         Until(() => Shows(window, "selected"));
         Click(window, "Remove");
-        Until(() => Shows(window, "Inkwell is removed, with"));
+        Until(() => Shows(window, "Inkwell and 7 leftovers are removed"));
         bool closed = false;
         window.Closed += (_, _) => closed = true;
-        var back = All<Wpf.Ui.Controls.Button>(window).First(one => one.IsVisible && one.Content as string == "Put it back");
+        var back = All<Wpf.Ui.Controls.Button>(window).First(one => one.IsVisible && one.Content as string == "Put leftovers back");
         back.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
         window.Close();
         Assert.False(closed);
@@ -526,7 +573,7 @@ public class WindowTests
         _ = window.StartRemovalAsync([.. window.Apps.Where(app => app.Name is "Inkwell" or "Sundial")]);
         Until(() => Shows(window, "selected"));
         Click(window, "Remove");
-        Until(() => Shows(window, "2 apps are removed"));
+        Until(() => Shows(window, "2 apps and"));
         Assert.Single(system.Elevation.Jobs);
         Assert.False(Directory.Exists(system.At("ProgramData/Sundial")) || Directory.Exists(system.At("ProgramData/Inkwell")));
         window.Close();
