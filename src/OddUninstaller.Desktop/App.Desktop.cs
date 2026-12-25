@@ -13,7 +13,9 @@ public partial class App
         Directory.CreateDirectory(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.DoNotVerify));
         try
         {
+            OddUninstaller.Services.OwnApp.Start();
             Desktop.Current = Platform.Systems.Open();
+            OddUninstaller.Services.OwnApp.Opened();
         }
         catch (InvalidOperationException ex)
         {

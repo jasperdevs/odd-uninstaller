@@ -66,6 +66,15 @@ public partial class App : Application
     /// <summary>For tests, which make the windows by themselves.</summary>
     internal bool OnlyHasResources { get; init; }
 
+    /// <summary>The look of the system. The accent comes first, because the buttons take their color from it when the look changes.</summary>
+    internal static void ApplyLook()
+    {
+#if WINDOWS
+        ApplyWindowsAccent();
+#endif
+        ApplyFluentControlTheme();
+    }
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -80,8 +89,8 @@ public partial class App : Application
         OddSnap.Helpers.UiChrome.UseQuickToolTips();
         WheelScrolling.Register();
         Theme.Refresh();
-        ApplyFluentControlTheme();
-        Theme.Changed += ApplyFluentControlTheme;
+        ApplyLook();
+        Theme.Changed += ApplyLook;
         LocalizationService.PublishUiFontResources();
         OnFirstWindow(_settings.IsNew);
         new OddUninstaller.UI.MainWindow(CreateEngine(), _settings, _dropped).Show();

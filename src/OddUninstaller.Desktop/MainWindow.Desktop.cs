@@ -19,8 +19,19 @@ public partial class MainWindow : IWindowMenuOwner
 
     private List<System.Windows.Controls.RadioButton> MenuPages => [.. NavItems.Children.OfType<System.Windows.Controls.RadioButton>()];
 
+    private bool _hasMenus;
+
+    partial void FocusSystemSearch(ref bool found) => found = Look.SystemMenuWidth > 0 && !HostApp.PopupsStayInside && Host is not null
+        && OddUninstaller.Services.OwnApp.FocusSearch(new System.Windows.Interop.WindowInteropHelper(this).Handle);
+
     partial void MenuChanged()
     {
+        if (!_hasMenus && IsLoaded && OperatingSystem.IsMacOS() && !HostApp.PopupsStayInside && Host is { } host)
+        {
+            _hasMenus = true;
+            OddUninstaller.Services.OwnApp.AddMenus(this, host, host.Surface.View);
+        }
+
         if (Look.SystemMenuWidth == 0 || !IsLoaded)
             return;
         var pages = MenuPages;

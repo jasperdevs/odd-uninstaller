@@ -116,6 +116,39 @@ macOS)
     footprint $window 2>/dev/null | grep -i "footprint:" | head -1 || true
     kill $window || true
     sleep 2
+
+    say "At home on a Mac"
+    ask() { osascript -e "tell application \"System Events\" to tell process \"OddUninstaller\" to $1"; }
+    press() { osascript -e "tell application \"System Events\" to keystroke \"$1\" using command down"; sleep 2; }
+    has() { ask "$1" | tee /dev/stderr | grep -q "$2"; }
+    mkdir -p "/Applications/Odd Dock.app/Contents/MacOS"
+    printf '#!/bin/sh\ntouch "$HOME/odd-dock-started"\nsleep 5\n' > "/Applications/Odd Dock.app/Contents/MacOS/dock"
+    chmod +x "/Applications/Odd Dock.app/Contents/MacOS/dock"
+    echo '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.example.odddock</string><key>CFBundleName</key><string>Odd Dock</string><key>CFBundleExecutable</key><string>dock</string></dict></plist>' > "/Applications/Odd Dock.app/Contents/Info.plist"
+    open -a /Applications/OddUninstaller.app
+    sleep 12
+    check "it is in the Dock" has "get background only" false
+    check "it has its menus" has "get name of every menu bar item of menu bar 1" "OddUninstaller, Edit, Window"
+    check "the first menu is its own" has "get name of every menu item of menu 1 of menu bar item 2 of menu bar 1" "About OddUninstaller, .*Settings.*Quit OddUninstaller"
+    printf 'odd dock' | pbcopy
+    press f
+    press v
+    look menu 2
+    press a
+    press x
+    check "cutting out of the search box works" test "$(pbpaste)" = "odd dock"
+    press ,
+    look menu-settings 2
+    open -a /Applications/OddUninstaller.app "/Applications/Odd Dock.app"
+    look dock-drop 5
+    osascript -e 'tell application "System Events" to key code 53'
+    sleep 2
+    press q
+    check "Command and Q ends it" not pgrep -x OddUninstaller
+    open "/Applications/Odd Dock.app"
+    sleep 4
+    check "opening an app still starts it" test -e "$HOME/odd-dock-started"
+    rm -r "/Applications/Odd Dock.app"
     ;;
 esac
 du -m "$new"/App-*

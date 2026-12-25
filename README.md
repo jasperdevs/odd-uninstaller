@@ -87,7 +87,7 @@ chmod +x App-OddUninstaller-Linux-x64.AppImage
       <img src="site/public/assets/site/mac.webp" alt="" width="100%" />
       <strong>Drag an app onto it</strong>
       <br />
-      On a Mac, drop an app on the window to see everything that belongs to it.
+      On a Mac, drop an app on the window or on the icon in the Dock to see everything that belongs to it.
     </td>
     <td width="33%" valign="top">
       <img src="site/public/assets/site/linux.webp" alt="" width="100%" />

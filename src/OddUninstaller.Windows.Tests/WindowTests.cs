@@ -549,6 +549,28 @@ public class WindowTests
         window.Close();
     });
 
+    /// <summary>The main button had the color of the old mode with the text of the new one.</summary>
+    [Fact]
+    public void FollowsTheModeWhileItIsOpen() => AppThread.Run(() =>
+    {
+        using var system = Demo.Create(SystemKind.Windows);
+        (string, string)[] Colors(bool dark, bool open)
+        {
+            var window = Open(system, SystemKind.Windows, open ? !dark : dark);
+            _ = window.ShowDetailsAsync(window.Apps.Single(app => app.Name == "Inkwell"));
+            Until(() => Shows(window, "Looking changes nothing."));
+            if (open)
+                AppThread.UseLook(SystemKind.Windows, dark);
+            var main = All<Wpf.Ui.Controls.Button>(window).Single(button => button.IsVisible && button.Appearance == Wpf.Ui.Controls.ControlAppearance.Primary);
+            (string, string)[] colors = [($"{main.Background}", $"{main.Foreground}")];
+            window.Close();
+            return colors;
+        }
+
+        foreach (bool dark in new[] { true, false, true })
+            Assert.Equal(Colors(dark, open: false), Colors(dark, open: true));
+    });
+
     [Fact]
     public void SaysWhenTheHistoryCannotBeWritten() => AppThread.Run(() =>
     {

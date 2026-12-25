@@ -67,7 +67,7 @@ internal static class AppThread
         // Windows itself stays in its own mode, so the two that decide it are told directly.
         typeof(OddSnap.Presentation.Theme).GetProperty("IsDark")!.SetValue(null, dark);
         OddSnap.Presentation.Theme.ApplyTo(System.Windows.Application.Current.Resources);
-        typeof(App).GetMethod("ApplyFluentControlTheme", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!.Invoke(null, null);
+        App.ApplyLook();
         Settle();
     }
 

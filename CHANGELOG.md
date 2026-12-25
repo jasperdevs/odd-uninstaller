@@ -11,6 +11,7 @@ New
 - Save the list as a table or as text
 - Changes or repairs a program, when its maker offers that
 - On Windows, an entry in the menu of files, if you turn it on
+- On a Mac, its icon in the Dock, where you can drop apps, and its menus at the top of the screen
 - New commands: `show`, `change`, and `clean`
 
 Better
@@ -26,6 +27,8 @@ Fixed
 - Another removal can start as soon as one is done, wherever you were
 - What is ticked stays ticked when you remove something else
 - On a Mac, the title of the page now follows a removal until it is done
+- On a Mac, copying and pasting work in the search box, and Command and Q asks when something is still going on
+- On Linux, the bar of the desktop no longer takes the window for OddSnap
 
 ## 0.1.0
 

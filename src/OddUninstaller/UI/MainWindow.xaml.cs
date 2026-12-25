@@ -83,6 +83,9 @@ public partial class MainWindow : Window
 
     private bool _closeWhenDone;
 
+    /// <summary>Whether closing has something to ask or to wait for.</summary>
+    internal bool IsBusy => _removal is not null || IsCleaning || _undoing.Count > 0;
+
     private void CloseIfAsked()
     {
         if (_closeWhenDone && !IsCleaning && _undoing.Count == 0)
@@ -157,6 +160,13 @@ public partial class MainWindow : Window
     /// <summary>The page, a word or the colors of the menu are others now. For a system that shows the menu by itself.</summary>
     partial void MenuChanged();
 
+    /// <summary>The search box where the system draws the menu.</summary>
+    partial void FocusSystemSearch(ref bool found);
+
+    internal void OpenSettings() => Open(SettingsTab);
+
+    internal void OpenAbout() => Open(AboutTab);
+
     /// <summary>Rounded corners and a dark frame, where the system does not do that by itself.</summary>
     partial void ApplyFrame();
 
@@ -196,6 +206,10 @@ public partial class MainWindow : Window
 
     private void FocusSearch()
     {
+        bool found = false;
+        FocusSystemSearch(ref found);
+        if (found)
+            return;
         if (_narrow == true)
         {
             SetMenuOpen(true);
@@ -251,8 +265,14 @@ public partial class MainWindow : Window
     private void Window_Drop(object sender, DragEventArgs e)
     {
         e.Handled = true;
-        if (_removal is null && !_looking && e.Data.GetData(System.Windows.DataFormats.FileDrop) is string[] files)
-            // Not inside of the drop: the program it came from waits for it to end.
+        if (e.Data.GetData(System.Windows.DataFormats.FileDrop) is string[] files)
+            Dropped(files);
+    }
+
+    /// <summary>Not at once: the program it came from waits for the drop to end.</summary>
+    internal void Dropped(string[] files)
+    {
+        if (_removal is null && !_looking)
             Dispatcher.BeginInvoke(() => RemoveFiles(files));
     }
 

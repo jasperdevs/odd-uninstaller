@@ -26,7 +26,7 @@ the window is not in it, and when a command in it does not exist.
 | Several apps ticked, then `Remove` | `remove NAME NAME` |
 | `Clear` | not needed: a command starts with nothing chosen |
 | `Copy as command` | not needed: it is one |
-| An app dropped on the window | `remove PATH` |
+| An app dropped on the window, or on its icon in the Dock | `remove PATH` |
 | The question before it starts, and what goes too | `remove NAME` asks the same. `--dry-run` only shows it, and `--also` allows it with `--yes` |
 | `Close it`, for an app that is open | `remove NAME`, which asks |
 | `End it`, for an app that does not close | `remove NAME --end` |
