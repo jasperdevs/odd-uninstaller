@@ -182,7 +182,20 @@ internal static partial class Parts
         AppSource.BrewCask or AppSource.BrewFormula => "Homebrew",
         AppSource.Package => T("Packages"),
         AppSource.Scoop => "Scoop",
+        AppSource.Gone => T("Leftovers"),
         _ => source.ToString(),
+    };
+
+    /// <summary>What one of them is.</summary>
+    public static string One(AppSource source) => source switch
+    {
+        AppSource.Program => T("Program"),
+        AppSource.Store => T("Store app"),
+        AppSource.Portable => T("Portable app"),
+        AppSource.MacApp => T("Application"),
+        AppSource.BrewCask => T("Application from Homebrew"),
+        AppSource.Package => T("Package"),
+        _ => Name(source),
     };
 
     public static string TrashName => T(Trash);

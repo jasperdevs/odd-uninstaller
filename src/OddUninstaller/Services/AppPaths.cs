@@ -6,7 +6,7 @@ namespace OddUninstaller.Services;
 internal static class AppPaths
 {
     /// <summary>For tests: everything goes into this folder instead.</summary>
-    public static string? Override { get; set; } = Environment.GetEnvironmentVariable("ODDUNINSTALLER_DATA") is { Length: > 0 } folder ? Path.GetFullPath(folder) : null;
+    public static string? Override { get; set; } = Engine.SystemPaths.OwnData;
 
     public static string Data => Override ?? (_data ??= Engine.SystemPaths.Real().Data);
     private static string? _data;

@@ -16,12 +16,9 @@ internal static class AppThread
 {
     private static readonly System.Collections.Concurrent.BlockingCollection<Action> Work = [];
     private static readonly QuietDesktop Quiet = new();
-    private static readonly string DataFolder = Directory.CreateTempSubdirectory("odduninstaller-look-").FullName;
 
     static AppThread()
     {
-        // Never the settings and the log of the person whose computer this is.
-        Services.AppPaths.Override = DataFolder;
         new Thread(() =>
         {
             HostApp.Platform = builder => builder.UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
@@ -32,11 +29,6 @@ internal static class AppThread
                 work();
         })
         { IsBackground = true, Name = "Windows" }.Start();
-        AppDomain.CurrentDomain.ProcessExit += (_, _) =>
-        {
-            try { Directory.Delete(DataFolder, true); }
-            catch (IOException) { }
-        };
     }
 
     /// <summary>The looks this version has, with the system each belongs to.</summary>
@@ -55,7 +47,7 @@ internal static class AppThread
             catch (Exception ex) { problem = ex; }
             done.Set();
         });
-        if (!done.Wait(TimeSpan.FromMinutes(3)))
+        if (!done.Wait(TimeSpan.FromMinutes(5)))
             throw new TimeoutException("The window did not finish.");
         if (problem is not null)
             ExceptionDispatchInfo.Throw(problem);

@@ -106,15 +106,17 @@ public partial class MainWindow : Window
     /// <summary>A removal takes the place of the list until it is done with; the other pages can be opened meanwhile.</summary>
     private void ShowPage(bool forward)
     {
-        FrameworkElement page = _currentTab == AppsTab ? _removal is null ? AppsPage : RemovalPage
-            : _currentTab == HistoryTab ? HistoryPage : _currentTab == SettingsTab ? SettingsPage : AboutPage;
-        if (page == HistoryPage)
+        FrameworkElement page = _currentTab == _removalTab && (_removal is not null || _looking || _details is not null) ? RemovalPage
+            : _currentTab == AppsTab ? AppsPage : _currentTab == LeftoversTab ? LeftoversPage : _currentTab == HistoryTab ? HistoryPage : _currentTab == SettingsTab ? SettingsPage : AboutPage;
+        if (page == LeftoversPage)
+            FillLeftovers();
+        else if (page == HistoryPage)
             FillHistory();
         else if (page == SettingsPage)
             FillSettings();
         else if (page == AboutPage)
             FillAbout();
-        foreach (var other in new FrameworkElement[] { AppsPage, RemovalPage, HistoryPage, SettingsPage, AboutPage })
+        foreach (var other in new FrameworkElement[] { AppsPage, RemovalPage, LeftoversPage, HistoryPage, SettingsPage, AboutPage })
             other.Visibility = other == page ? Visibility.Visible : Visibility.Collapsed;
         PageTitleText.Text = page == RemovalPage ? _removalTitle : _currentTab.Content as string ?? "";
         FitPagesToWidth();
@@ -141,9 +143,12 @@ public partial class MainWindow : Window
     /// <summary>Pages are as wide as the window allows, up to a comfortable reading width.</summary>
     private void FitPagesToWidth()
     {
-        foreach (var page in new[] { HistoryPage, SettingsPage, AboutPage })
+        foreach (var page in new[] { LeftoversPage, HistoryPage, SettingsPage, AboutPage })
             if (page.Content is FrameworkElement content && PageHost.ActualWidth > 0)
                 content.Margin = new Thickness(0, 0, Math.Max(0, PageHost.ActualWidth - 48 - MaxPageWidth), 24);
+        double beside = Math.Max(0, PageHost.ActualWidth - 48 - MaxPageWidth);
+        _steps.Margin = new Thickness(0, 0, beside, 24);
+        _answers.Padding = new Thickness(24, 12, 24 + beside, 12);
     }
 
     /// <summary>On a Mac the menu is a panel of glass that reaches to the top of the window.</summary>
@@ -210,6 +215,10 @@ public partial class MainWindow : Window
             _ = LoadAppsAsync([]);
         else if (e.Key == Key.Escape && _menuOpen)
             SetMenuOpen(false);
+        else if (e.Key == Key.Escape && _details is not null && _currentTab == AppsTab)
+            LeaveDetails();
+        else if (command && e.Key == Key.A && AppsPage.IsVisible && !SearchBox.IsKeyboardFocusWithin)
+            _list.TickAll();
         else
             return;
         e.Handled = true;
@@ -235,14 +244,14 @@ public partial class MainWindow : Window
 
     private void Window_DragOver(object sender, DragEventArgs e)
     {
-        e.Effects = _removal is null && e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop) ? System.Windows.DragDropEffects.Link : System.Windows.DragDropEffects.None;
+        e.Effects = _removal is null && !_looking && e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop) ? System.Windows.DragDropEffects.Link : System.Windows.DragDropEffects.None;
         e.Handled = true;
     }
 
     private void Window_Drop(object sender, DragEventArgs e)
     {
         e.Handled = true;
-        if (_removal is null && e.Data.GetData(System.Windows.DataFormats.FileDrop) is string[] files)
+        if (_removal is null && !_looking && e.Data.GetData(System.Windows.DataFormats.FileDrop) is string[] files)
             // Not inside of the drop: the program it came from waits for it to end.
             Dispatcher.BeginInvoke(() => RemoveFiles(files));
     }

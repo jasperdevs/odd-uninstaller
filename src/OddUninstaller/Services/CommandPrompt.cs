@@ -70,6 +70,15 @@ internal static class CommandPrompt
             }),
             Switch("updates", "Look for updates when the window opens", () => settings.CheckForUpdates, on => settings.CheckForUpdates = on),
             Switch("news", "Show what is new after an update", () => settings.ShowNewsAfterUpdate, on => settings.ShowNewsAfterUpdate = on),
+#if WINDOWS
+            new("menu", "Show Remove with OddUninstaller for programs and shortcuts", ["on", "off"], () => FileMenu.IsOn ? "on" : "off", value =>
+            {
+                if (value is not ("on" or "off"))
+                    return false;
+                FileMenu.Set(value == "on");
+                return true;
+            }),
+#endif
             new("terminal", "Have odduninstaller in every terminal", ["on", "off"], () => TerminalCommand.IsOn ? "on" : "off", value =>
             {
                 if (value is not ("on" or "off"))

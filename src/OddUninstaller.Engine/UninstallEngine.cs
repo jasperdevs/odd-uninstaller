@@ -14,7 +14,6 @@ public sealed class UninstallEngine
     private readonly IStoreApps? _store;
     private readonly IElevation _elevation;
     private readonly IAppSource _source;
-    private readonly WindowsApps? _windows;
     private readonly MacApps? _mac;
     private readonly LinuxApps? _linux;
 
@@ -25,7 +24,7 @@ public sealed class UninstallEngine
         _elevation = elevation ?? (computer.Kind switch { SystemKind.Windows => new WindowsElevation(), SystemKind.Mac => new MacElevation(computer), _ => new LinuxElevation(computer) });
         _source = computer.Kind switch
         {
-            SystemKind.Windows => _windows = new WindowsApps(computer, store),
+            SystemKind.Windows => new WindowsApps(computer, store),
             SystemKind.Mac => _mac = new MacApps(computer),
             _ => _linux = new LinuxApps(computer),
         };
@@ -91,6 +90,39 @@ public sealed class UninstallEngine
             InstalledOn = Directory.GetCreationTime(folder),
             Programs = programs,
         };
+    }
+
+    // Apps that are gone
+
+    /// <summary>
+    /// What apps left behind that are not there any more, though nobody removed them with this one. Each app is there with
+    /// what was found of it.
+    /// </summary>
+    public async Task<IReadOnlyList<(InstalledApp App, IReadOnlyList<Leftover> Leftovers)>> FindGoneAsync(IReadOnlyList<InstalledApp> installed, CancellationToken stop = default)
+    {
+        var all = new List<(InstalledApp, IReadOnlyList<Leftover>)>();
+        var apps = await Task.Run(() => new GoneApps(_computer, installed).FindAsync(stop), stop).ConfigureAwait(false);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var memory = new SearchMemory(_computer);
+        foreach (var app in apps)
+            // Two that are called the same find the same folders.
+            if ((await FindLeftoversAsync(Footprint.Of(app), installed, stop, memory).ConfigureAwait(false)).Where(one => seen.Add(one.Kind + one.Path)).ToList() is { Count: > 0 } found)
+                all.Add((app, found));
+        return all;
+    }
+
+    /// <summary>What is still there of an app that somebody knows the name of. Nothing when it is installed.</summary>
+    public async Task<(InstalledApp App, IReadOnlyList<Leftover> Leftovers)?> FindGoneAsync(string name, IReadOnlyList<InstalledApp> installed, CancellationToken stop = default)
+    {
+        if (installed.Any(app => Names.AppKey(app.Name) == Names.AppKey(name)))
+            return null;
+        var app = GoneApps.Called(name.Trim());
+        var found = (await FindLeftoversAsync(Footprint.Of(app), installed, stop).ConfigureAwait(false)).ToList();
+        // On a Mac much of it is called by an identifier, and on Windows a shortcut knows the folder. Those are found without a name.
+        foreach (var (other, more) in await FindGoneAsync(installed, stop).ConfigureAwait(false))
+            if (Names.AppKey(other.Name) == Names.AppKey(name))
+                found = [.. found.Where(one => !more.Any(same => same.Kind == one.Kind && same.Path == one.Path)), .. more];
+        return (app, [.. found.OrderByDescending(one => one.Confidence).ThenBy(one => one.Kind)]);
     }
 
     // Before
@@ -222,14 +254,29 @@ public sealed class UninstallEngine
         return IsStillInstalled(app) ? outcome with { Removed = false, Message = "Its uninstaller closed, but the app is still installed." } : outcome with { Removed = true };
     }
 
+    /// <summary>Whether it says how it is removed, but the program for that is not there. Then only its files can be removed.</summary>
+    public static bool HasNoUninstaller(InstalledApp app) => app.Source == AppSource.Program && UninstallCommand.For(app, quiet: false)?.CanRun() != true;
+
+    private static UninstallCommand? ChangeCommand(InstalledApp app) => UninstallCommand.Split(app.ChangeCommand, File.Exists) is { } found && new UninstallCommand(found.Program, found.Arguments, InstallerType.Unknown) is var command && command.CanRun() ? command : null;
+
+    /// <summary>Whether its maker lets you choose other parts of it, or repair it.</summary>
+    public static bool CanChange(InstalledApp app) => ChangeCommand(app) is not null;
+
+    /// <summary>Opens the app's own window for that, and waits until it is closed.</summary>
+    public async Task<UninstallOutcome> ChangeAsync(InstalledApp app, CancellationToken stop = default) =>
+        ChangeCommand(app) is not { } command ? new UninstallOutcome(false, null, "Its maker offers no way to change or repair it.") : await _computer.Runner.RunAsync(command.Program, command.Arguments, true, stop).ConfigureAwait(false);
+
     public bool IsStillInstalled(InstalledApp app) => app.RegistryKey is { } key ? _computer.Registry.KeyExists(key) && _computer.Registry.Text(key, "DisplayName") is not null : app.Location is { } place && IsItsFiles(app) && Files.Exists(place);
 
     // After
 
     /// <summary>What it left behind. With an app whose uninstaller is broken, that is the app too.</summary>
     /// <param name="installed">The list from now, or from before. The app itself and its own entry are left out.</param>
-    public Task<IReadOnlyList<Leftover>> FindLeftoversAsync(Footprint footprint, IReadOnlyList<InstalledApp> installed, CancellationToken stop = default) =>
-        new LeftoverFinder(_computer, footprint, Others(footprint.App, installed)).FindAsync(stop);
+    public Task<IReadOnlyList<Leftover>> FindLeftoversAsync(Footprint footprint, IReadOnlyList<InstalledApp> installed, CancellationToken stop = default, SearchMemory? memory = null)
+    {
+        memory ??= new SearchMemory(_computer);
+        return new LeftoverFinder(_computer, footprint, Others(footprint.App, installed, memory), memory).FindAsync(stop);
+    }
 
     /// <summary>
     /// What several apps left behind that go together. They do not protect each other's folders, but one that stays after
@@ -239,12 +286,13 @@ public sealed class UninstallEngine
     public async Task<(List<IReadOnlyList<Leftover>> Found, List<InstalledApp> Others)> FindLeftoversAsync(IReadOnlyList<Footprint> going, IReadOnlyList<InstalledApp> installed, Func<int, IReadOnlyList<Leftover>, bool> goes, CancellationToken stop = default)
     {
         var staying = new HashSet<string>();
+        var memory = new SearchMemory(_computer);
         while (true)
         {
             var others = installed.Where(app => staying.Contains(app.Id) || !going.Any(one => one.App.Id == app.Id)).ToList();
             var found = new List<IReadOnlyList<Leftover>>();
             foreach (var one in going)
-                found.Add(await FindLeftoversAsync(one, others, stop).ConfigureAwait(false));
+                found.Add(await FindLeftoversAsync(one, others, stop, memory).ConfigureAwait(false));
             int before = staying.Count;
             for (int i = 0; i < going.Count; i++)
                 if (!goes(i, found[i]))
@@ -255,7 +303,7 @@ public sealed class UninstallEngine
     }
 
     /// <summary>Everything whose files have to stay, also what is not in the list.</summary>
-    private List<InstalledApp> Others(InstalledApp app, IReadOnlyList<InstalledApp> installed) => [.. installed.Where(other => other.Id != app.Id), .. _windows?.HiddenBeside(app) ?? []];
+    private List<InstalledApp> Others(InstalledApp app, IReadOnlyList<InstalledApp> installed, SearchMemory? memory = null) => [.. installed.Where(other => other.Id != app.Id), .. WindowsApps.Beside(app, (memory ?? new SearchMemory(_computer)).Hidden)];
 
     /// <summary>
     /// What is chosen before anybody has looked: only what is certain. When the app itself goes with it, but that part is
@@ -265,6 +313,8 @@ public sealed class UninstallEngine
     public static IReadOnlyList<Leftover> Ticked(InstalledApp app, bool force, IReadOnlyList<Leftover> found)
     {
         List<Leftover> sure = [.. found.Where(one => one.Confidence == Confidence.Sure)];
+        if (app.Source == AppSource.Gone)
+            return sure;
         return Goes(app, force, sure) ? sure : [];
     }
 
@@ -274,6 +324,8 @@ public sealed class UninstallEngine
     /// </summary>
     public static bool Goes(InstalledApp app, bool force, IReadOnlyList<Leftover> chosen)
     {
+        if (app.Source == AppSource.Gone)
+            return chosen.Count > 0;
         if (!force && !IsItsFiles(app))
             return true;
         string? itself = app.Location is { } place && Files.Exists(place) ? place : app.RegistryKey ?? app.Location;

@@ -19,6 +19,8 @@ public enum AppSource
     Flatpak,
     Snap,
     AppImage,
+    /// <summary>Not there any more. Only what it left behind is.</summary>
+    Gone,
 }
 
 /// <summary>One installed app, as the list shows it.</summary>
@@ -47,6 +49,10 @@ public sealed record InstalledApp
     public string? RegistryKey { get; init; }
     public string? UninstallCommand { get; init; }
     public string? QuietUninstallCommand { get; init; }
+    /// <summary>Windows: what changes or repairs it.</summary>
+    public string? ChangeCommand { get; init; }
+    /// <summary>The page of the app or its maker, as the app itself says it.</summary>
+    public string? Website { get; init; }
     /// <summary>Windows Installer product code, when it is an MSI.</summary>
     public string? MsiProductCode { get; init; }
     /// <summary>Which package manager, or "user" and "system" for Flatpak.</summary>
@@ -114,4 +120,8 @@ public sealed record Cleaning(InstalledApp App, IReadOnlyList<Leftover> Leftover
 public sealed record RunningProgram(int ProcessId, string Name, string Path);
 
 /// <summary>How running the app's own uninstaller went.</summary>
-public sealed record UninstallOutcome(bool Removed, int? ExitCode, string? Message, bool Cancelled = false);
+public sealed record UninstallOutcome(bool Removed, int? ExitCode, string? Message, bool Cancelled = false)
+{
+    /// <summary>Installers of Windows say with these two that some of it goes with the next restart.</summary>
+    public bool NeedsRestart => Removed && ExitCode is 3010 or 1641;
+}

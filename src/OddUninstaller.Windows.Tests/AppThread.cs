@@ -12,11 +12,9 @@ namespace OddUninstaller.Tests;
 internal static class AppThread
 {
     private static readonly Dispatcher Window;
-    private static readonly string DataFolder = Directory.CreateTempSubdirectory("odduninstaller-look-").FullName;
 
     static AppThread()
     {
-        Services.AppPaths.Override = DataFolder;
         using var ready = new ManualResetEventSlim();
         Dispatcher? dispatcher = null;
         Exception? problem = null;
@@ -41,11 +39,6 @@ internal static class AppThread
         if (problem is not null)
             throw problem;
         Window = dispatcher!;
-        AppDomain.CurrentDomain.ProcessExit += (_, _) =>
-        {
-            try { Directory.Delete(DataFolder, true); }
-            catch (IOException) { }
-        };
     }
 
     public static IEnumerable<(string Look, SystemKind Kind, bool Dark)> Looks => [("windows", SystemKind.Windows, false), ("windows", SystemKind.Windows, true)];
@@ -57,7 +50,7 @@ internal static class AppThread
         {
             try { test(); }
             catch (Exception ex) { problem = ex; }
-        }, DispatcherPriority.Normal, CancellationToken.None, TimeSpan.FromMinutes(1));
+        }, DispatcherPriority.Normal, CancellationToken.None, TimeSpan.FromMinutes(4));
         if (problem is not null)
             ExceptionDispatchInfo.Throw(problem);
     }

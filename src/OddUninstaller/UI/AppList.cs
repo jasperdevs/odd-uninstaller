@@ -24,7 +24,7 @@ internal sealed class AppList : Grid
 {
     private const double RowHeight = 64;
     private static readonly double Gap = Parts.SeparateRows ? 4 : 0;
-    private const double ShowsSizeFrom = 440, ShowsUseFrom = 600;
+    private const double ShowsSizeFrom = 440, ShowsUseFrom = 600, ShowsDateFrom = 780;
 
     private readonly ScrollViewer _scroller = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = new Thickness(24, 0, 24, 0), Focusable = false };
     private readonly Canvas _canvas = new() { VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -37,6 +37,8 @@ internal sealed class AppList : Grid
 
     public event Action<InstalledApp>? RemoveClicked;
     public event Action? TicksChanged;
+    /// <summary>Somebody wants to know what else can be done with this app. Beside the button, or null for the mouse.</summary>
+    public event Action<InstalledApp, UIElement?>? MenuAsked;
 
     public AppList(AppIcons icons, FrameworkElement window)
     {
@@ -58,7 +60,14 @@ internal sealed class AppList : Grid
 
     public DateTime Now { get; set; } = DateTime.Now;
 
+    /// <summary>When the list is in the order of that date, it is there in a small window, too.</summary>
+    public bool NeedsDate { get; set; }
+
     public IReadOnlyCollection<string> Ticked => _ticked;
+    /// <summary>As they are shown.</summary>
+    public IReadOnlyList<InstalledApp> Apps => _apps;
+    /// <summary>The row that was ticked last. With Shift, all from there on are.</summary>
+    private string? _lastTicked;
 
     public void Show(IReadOnlyList<InstalledApp> apps, bool toTop)
     {
@@ -80,6 +89,35 @@ internal sealed class AppList : Grid
         foreach (var row in _shown.Values)
             row.ShowTick(_ticked);
         TicksChanged?.Invoke();
+    }
+
+    /// <summary>Everything that is shown and can be removed. When it is all ticked already, none of it.</summary>
+    public void TickAll()
+    {
+        var all = _apps.Where(app => !app.IsProtected).Select(app => app.Id).ToList();
+        if (all.TrueForAll(_ticked.Contains))
+            _ticked.ExceptWith(all);
+        else
+            _ticked.UnionWith(all);
+        foreach (var row in _shown.Values)
+            row.ShowTick(_ticked);
+        TicksChanged?.Invoke();
+    }
+
+    private void Clicked(InstalledApp app)
+    {
+        bool on = !_ticked.Contains(app.Id);
+        int from = _apps.ToList().FindIndex(one => one.Id == _lastTicked), to = _apps.ToList().FindIndex(one => one.Id == app.Id);
+        if (Keyboard.Modifiers == ModifierKeys.Shift && from >= 0 && to >= 0)
+        {
+            _ticked.UnionWith(_apps.Skip(Math.Min(from, to)).Take(Math.Abs(from - to) + 1).Where(one => !one.IsProtected).Select(one => one.Id));
+            foreach (var row in _shown.Values)
+                row.ShowTick(_ticked);
+            TicksChanged?.Invoke();
+        }
+        else
+            Tick(app.Id, on);
+        _lastTicked = app.Id;
     }
 
     public void ClearTicks()
@@ -153,6 +191,8 @@ internal sealed class AppList : Grid
             Focus(Math.Clamp(next, 0, _apps.Count - 1));
         else if (e.Key == Key.Space && row.Box.IsKeyboardFocused && !app.IsProtected)
             Tick(app.Id, !_ticked.Contains(app.Id));
+        else if (e.Key == Key.Apps || e.Key == Key.F10 && Keyboard.Modifiers == ModifierKeys.Shift)
+            MenuAsked?.Invoke(app, row.More);
         else if (e.Key is Key.Delete or Key.Enter && row.Box.IsKeyboardFocused && !app.IsProtected)
             RemoveClicked?.Invoke(app);
         else
@@ -164,6 +204,12 @@ internal sealed class AppList : Grid
     {
         if (_apps.Count > 0)
             Focus(0);
+    }
+
+    public void Focus(string id)
+    {
+        if (_apps.ToList().FindIndex(app => app.Id == id) is >= 0 and var index)
+            Focus(index);
     }
 
     private void Focus(int index)
@@ -203,6 +249,7 @@ internal sealed class AppList : Grid
         private readonly TextBlock _letter = new() { FontSize = 16, FontWeight = FontWeights.SemiBold, FontFamily = UiChrome.UiFontFamily, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         private readonly TextBlock _name = Parts.Text("", wrap: false), _about = Parts.Text("", Sizes.SmallText, quiet: true, wrap: false), _size = Parts.Text("", quiet: true, wrap: false), _used = Parts.Text("", quiet: true, wrap: false);
         private readonly Button _remove = new() { Content = Parts.T("Remove"), MinWidth = 88, Height = Sizes.ControlHeight, FontSize = Sizes.Text, VerticalAlignment = VerticalAlignment.Center };
+        public Button More { get; }
         private readonly Grid _line = new();
         private readonly Border _separator = new() { Height = 1, VerticalAlignment = VerticalAlignment.Bottom, IsHitTestVisible = false };
         private bool _filling;
@@ -214,7 +261,7 @@ internal sealed class AppList : Grid
         {
             _list = list;
             RenderOptions.SetBitmapScalingMode(_picture, BitmapScalingMode.HighQuality);
-            foreach (double width in new[] { 0d, 44, 1, 0, 0, 0 })
+            foreach (double width in new[] { 0d, 44, 1, 0, 0, 0, 0 })
                 _line.ColumnDefinitions.Add(new ColumnDefinition { Width = width == 0 ? GridLength.Auto : width == 1 ? new GridLength(1, GridUnitType.Star) : new GridLength(width) });
             var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0), Children = { _name, _about } };
             _letterBox.Child = _letter;
@@ -226,14 +273,17 @@ internal sealed class AppList : Grid
             _size.Width = 76;
             _used.Width = 132;
             _size.Margin = _used.Margin = new Thickness(0, 0, 16, 0);
-            UIElement[] parts = [_tick, icon, words, _used, _size, _remove];
+            More = Parts.IconButton("\uE712", "More", () => { if (App is { } app) _list.MenuAsked?.Invoke(app, More); });
+            More.Margin = new Thickness(4, 0, 0, 0);
+            More.VerticalAlignment = VerticalAlignment.Center;
+            UIElement[] parts = [_tick, icon, words, _used, _size, _remove, More];
             for (int i = 0; i < parts.Length; i++)
             {
                 SetColumn(parts[i], i);
                 _line.Children.Add(parts[i]);
             }
 
-            _line.Margin = new Thickness(16, 0, 16, 0);
+            _line.Margin = new Thickness(16, 0, 12, 0);
             var inside = new Grid { Children = { _line } };
             if (Parts.SeparateRows)
             {
@@ -258,7 +308,13 @@ internal sealed class AppList : Grid
             {
                 if (App is not { IsProtected: false } app)
                     return;
-                _list.Tick(app.Id, !_list._ticked.Contains(app.Id));
+                _list.Clicked(app);
+                e.Handled = true;
+            };
+            Box.MouseRightButtonUp += (_, e) =>
+            {
+                if (App is { } app)
+                    _list.MenuAsked?.Invoke(app, null);
                 e.Handled = true;
             };
         }
@@ -281,7 +337,7 @@ internal sealed class AppList : Grid
             App = app;
             Box.Visibility = Visibility.Visible;
             _name.Text = app.Name;
-            _about.Text = app.ProtectedBecause is { } reason ? Parts.T(reason) : string.Join("  ·  ", new[] { app.Publisher, app.Version, Parts.Day(app.InstalledOn, _list.Now) }.Where(part => !string.IsNullOrEmpty(part)));
+            About(dated: _dated);
             _name.ToolTip = app.Location;
             _size.Text = Parts.Size(app.SizeBytes);
             _used.Text = Parts.Used(app.LastUsed, _list.Now);
@@ -291,6 +347,7 @@ internal sealed class AppList : Grid
             AutomationProperties.SetName(Box, what);
             AutomationProperties.SetName(_tick, app.Name);
             AutomationProperties.SetName(_remove, $"{Parts.T("Remove")} {app.Name}");
+            AutomationProperties.SetName(More, $"{Parts.T("More")} {app.Name}");
             _letter.Text = app.Name.FirstOrDefault(char.IsLetterOrDigit) is var letter and not '\0' ? char.ToUpper(letter, System.Globalization.CultureInfo.CurrentCulture).ToString() : "?";
             ShowPicture(null);
             _list._icons.Get(app, picture =>
@@ -298,6 +355,17 @@ internal sealed class AppList : Grid
                 if (App?.Id == app.Id)
                     ShowPicture(picture);
             });
+        }
+
+        private bool _dated;
+
+        private void About(bool dated)
+        {
+            if (App is not { } app)
+                return;
+            string? day = Parts.Day(app.InstalledOn, _list.Now);
+            string?[] parts = _list.NeedsDate ? [day, app.Publisher, app.Version] : [app.Publisher, app.Version, dated ? day : null];
+            _about.Text = app.ProtectedBecause is { } reason ? Parts.T(reason) : string.Join("  ·  ", parts.Where(part => !string.IsNullOrEmpty(part)));
         }
 
         private void ShowPicture(ImageSource? picture)
@@ -309,6 +377,8 @@ internal sealed class AppList : Grid
         public void Fit(double width, bool last)
         {
             Box.Width = width;
+            if (_dated != width >= ShowsDateFrom)
+                About(dated: _dated = width >= ShowsDateFrom);
             _size.Visibility = width >= ShowsSizeFrom ? Visibility.Visible : Visibility.Collapsed;
             _used.Visibility = width >= ShowsUseFrom && _used.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             _separator.Visibility = last ? Visibility.Collapsed : Visibility.Visible;

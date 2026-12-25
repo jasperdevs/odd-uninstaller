@@ -55,10 +55,6 @@ public sealed record Footprint
         return [.. all.Where(name => !name.StartsWith('{')).Distinct(StringComparer.OrdinalIgnoreCase)];
     }
 
-    /// <summary>Whether that name is one of this app's.</summary>
-    public static bool Claims(InstalledApp app, string name)
-    {
-        string key = Engine.Names.AppKey(name);
-        return key.Length > 0 && (NamesOf(app).Any(one => Engine.Names.AppKey(one) == key) || AliasesOf(app).Any(one => Engine.Names.AppKey(one) == key));
-    }
+    /// <summary>All names of an app, in the form in which they are compared.</summary>
+    internal static IEnumerable<string> ClaimsOf(InstalledApp app) => NamesOf(app).Concat(AliasesOf(app)).Select(Engine.Names.AppKey).Where(key => key.Length > 0);
 }

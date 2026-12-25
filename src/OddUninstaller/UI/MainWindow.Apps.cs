@@ -27,6 +27,7 @@ public partial class MainWindow
         ListHost.Children.Add(_list);
         _list.RemoveClicked += app => _ = StartRemovalAsync([app]);
         _list.TicksChanged += ShowSelection;
+        _list.MenuAsked += (app, beside) => OpenMenu(MenuOf(app), beside);
         FillSort();
         SummaryText.Text = Parts.T("Looking for apps...");
     }
@@ -142,6 +143,7 @@ public partial class MainWindow
         if (!_loaded)
             return;
         var picked = Pick(_apps, SearchBox.Text, (SourceCombo.SelectedItem as ComboBoxItem)?.Tag as string, _settings.Sort);
+        _list.NeedsDate = _settings.Sort == SortBy.Installed;
         _list.Show(picked, toTop);
         long size = picked.Sum(app => app.SizeBytes ?? 0);
         string count = picked.Count == 1 ? Parts.T("1 app") : LocalizationService.Format("{0} apps", picked.Count);
@@ -151,7 +153,10 @@ public partial class MainWindow
         else if (_apps.Count == 0)
             Parts.FillEmpty(EmptyPanel, "No apps yet", Parts.T("Apps will appear here after you install them."));
         else
-            Parts.FillEmpty(EmptyPanel, null, Parts.T("No apps match your search."));
+        {
+            string text = SearchBox.Text.Trim();
+            Parts.FillEmpty(EmptyPanel, null, Parts.T("No apps match your search."), Engine.Names.Key(text).Length > 1 ? WindowParts.Answer("Look for its leftovers", () => _ = LookForGoneAsync(text), tip: Parts.T("If it is gone already, what it left behind may still be here.")) : null);
+        }
         ShowSelection();
     }
 
@@ -159,10 +164,12 @@ public partial class MainWindow
     private void ShowSelection()
     {
         var ticked = _apps.Where(app => _list.Ticked.Contains(app.Id)).ToList();
-        SelectionBar.Visibility = ticked.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (ticked.Count > 0)
+            _notice = null; // it is read, and the next ones are chosen
+        SelectionBar.Visibility = ticked.Count > 0 || _notice is not null ? Visibility.Visible : Visibility.Collapsed;
         if (ticked.Count == 0)
         {
-            SelectionBar.Child = null;
+            SelectionBar.Child = _notice is { } notice ? Notice(notice.Text, notice.Entries) : null;
             return;
         }
 
@@ -192,6 +199,8 @@ public partial class MainWindow
     {
         if (!IsInitialized || _list is null)
             return;
+        if (SearchBox.Text.Length > 0 && LeaveDetailsQuietly())
+            ShowPage(forward: false);
         if (_currentTab != AppsTab && SearchBox.Text.Length > 0)
         {
             Open(AppsTab);

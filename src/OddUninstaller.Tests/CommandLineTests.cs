@@ -378,9 +378,51 @@ public class CommandLineTests
         Assert.Equal(page, File.ReadAllText(file).ReplaceLineEndings("\n"));
     }
 
+    [Fact]
+    public async Task CleansUpAfterAppsThatAreGone()
+    {
+        using var demo = Demo.Create(SystemKind.Windows);
+        var (code, text) = await Run(demo, "", "leftovers");
+        Assert.True(code == 0, text);
+        Assert.Contains("Saltmarsh", text);
+        Assert.Contains("Wren Chat", text);
+        Assert.Contains("Nothing was changed", text);
+        Assert.Empty(demo.Engine.History.Load());
+        // A name that is installed, and a path that was not found.
+        Assert.Contains("still installed", (await Run(demo, "", "clean", "Inkwell")).Text);
+        Assert.Equal(1, (await Run(demo, "", "clean", "--yes", "--with", demo.At("Program Files/Inkwell"))).Code);
+        Assert.True(File.Exists(demo.At("home/me/Desktop/Saltmarsh.lnk")));
+        (code, text) = await Run(demo, "", "clean", "--yes", "--with", demo.At("home/me/AppData/Roaming/Saltmarsh"));
+        Assert.True(code == 0, text);
+        Assert.False(File.Exists(demo.At("home/me/Desktop/Saltmarsh.lnk")));
+        Assert.False(Directory.Exists(demo.At("home/me/AppData/Roaming/Saltmarsh")));
+        // Its settings were only likely, and nobody named them.
+        Assert.True(Directory.Exists(demo.At("home/me/AppData/Roaming/Wren Chat")));
+        Assert.Equal(2, demo.Engine.History.Load().Count);
+        (code, text) = await Run(demo, "", "clean", "Wren Chat", "--dry-run");
+        Assert.True(code == 0 && text.Contains("[ ]", StringComparison.Ordinal), text);
+        foreach (var _ in new[] { 1, 2 })
+            await Run(demo, "", "undo", "--yes");
+        Assert.True(File.Exists(demo.At("home/me/Desktop/Saltmarsh.lnk")));
+    }
+
+    [Fact]
+    public async Task ShowsAndSavesWhatIsKnown()
+    {
+        using var demo = Demo.Create(SystemKind.Windows);
+        var (_, text) = await Run(demo, "", "show", "Inkwell");
+        Assert.Contains("Inkwell Labs", text);
+        Assert.Contains("uninstall.exe", text);
+        var (code, table, _) = await RunBoth(demo, "", "", "list", "--csv");
+        Assert.Equal((0, 14), (code, table.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length));
+        Assert.Equal(1, (await Run(demo, "", "change", "Inkwell")).Code);
+    }
+
     /// <summary>With the words of docs/FEATURES.md, which promises that they stay.</summary>
     [Theory]
     [InlineData("list", "list")]
+    [InlineData("show", "show", "Inkwell")]
+    [InlineData("clean", "clean", "--yes")]
     [InlineData("leftovers", "leftovers", "Inkwell")]
     [InlineData("remove --dry-run", "remove", "Inkwell", "--dry-run")]
     [InlineData("remove", "remove", "Inkwell", "--yes")]

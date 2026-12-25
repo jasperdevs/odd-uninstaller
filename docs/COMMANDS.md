@@ -7,8 +7,11 @@ Made from the commands themselves. Don't edit it by hand.
 | Command | |
 |---|---|
 | [`list`](#list) | Lists what is installed, or the apps and makers with this text in their name. |
-| [`leftovers`](#leftovers) | Shows what belongs to an app, and why. Changes nothing. |
+| [`show`](#show) | Shows what is known about an app: its folder, its maker, and how it is removed. |
+| [`leftovers`](#leftovers) | Shows what belongs to an app, and why. Without a name, what apps left behind that are gone already. Changes nothing. |
 | [`remove`](#remove) | Removes apps with their own uninstallers, and then what they leave behind. |
+| [`clean`](#clean) | Removes what apps left behind that are gone already. |
+| [`change`](#change) | Opens the app's own window to change or repair it, when it has one. |
 | [`history`](#history) | Lists what was removed, or shows one removal in full. |
 | [`undo`](#undo) | Puts back what was removed last, or what an earlier removal took. |
 | [`forget`](#forget) | Takes removals out of the history. What they moved stays in the Recycle Bin or Trash. |
@@ -34,6 +37,7 @@ odduninstaller list [TEXT...]
 | `--sort name\|size\|installed\|used` | in which order |
 | `--from program\|store\|scoop\|portable\|macapp\|brewcask\|brewformula\|package\|flatpak\|snap\|appimage` | only apps from there |
 | `--sizes` | measure apps that don't say how large they are |
+| `--csv` | as a table for a spreadsheet |
 | `--json` | write the result as JSON, one object on each line |
 | `--quiet` | no progress and no notes, only results and errors |
 | `-h, --help` | show how it works |
@@ -42,15 +46,34 @@ odduninstaller list [TEXT...]
 odduninstaller list
 odduninstaller list mail
 odduninstaller list --sizes --sort size
-odduninstaller list --json
+odduninstaller list --csv > apps.csv
+```
+
+## show
+
+Shows what is known about an app: its folder, its maker, and how it is removed.
+
+```
+odduninstaller show NAME...
+```
+
+| Option | |
+|---|---|
+| `--files-from FILE` | take the names from this file, one on each line. - reads a pipe |
+| `--json` | write the result as JSON, one object on each line |
+| `--quiet` | no progress and no notes, only results and errors |
+| `-h, --help` | show how it works |
+
+```
+odduninstaller show Inkwell
 ```
 
 ## leftovers
 
-Shows what belongs to an app, and why. Changes nothing.
+Shows what belongs to an app, and why. Without a name, what apps left behind that are gone already. Changes nothing.
 
 ```
-odduninstaller leftovers NAME...
+odduninstaller leftovers [NAME...]
 ```
 
 | Option | |
@@ -62,6 +85,7 @@ odduninstaller leftovers NAME...
 
 ```
 odduninstaller leftovers Inkwell
+odduninstaller leftovers
 odduninstaller leftovers Inkwell --json
 ```
 
@@ -94,6 +118,48 @@ odduninstaller remove Inkwell --dry-run
 odduninstaller remove Inkwell 'Kiln Editor'
 odduninstaller remove 'Contoso *' --yes
 cat names.txt | odduninstaller remove - --yes
+```
+
+## clean
+
+Removes what apps left behind that are gone already.
+
+```
+odduninstaller clean [NAME...]
+```
+
+| Option | |
+|---|---|
+| `--dry-run` | show what would happen, and change nothing |
+| `--yes` | don't ask. Only what is certain is removed |
+| `--with PATH...` | also remove this, though it isn't certain. Write --with again for each one |
+| `--without PATH...` | keep this. Write --without again for each one |
+| `--json` | write the result as JSON, one object on each line |
+| `--quiet` | no progress and no notes, only results and errors |
+| `-h, --help` | show how it works |
+
+```
+odduninstaller clean --dry-run
+odduninstaller clean
+odduninstaller clean Inkwell
+```
+
+## change
+
+Opens the app's own window to change or repair it, when it has one.
+
+```
+odduninstaller change NAME
+```
+
+| Option | |
+|---|---|
+| `--files-from FILE` | take the names from this file, one on each line. - reads a pipe |
+| `--quiet` | no progress and no notes, only results and errors |
+| `-h, --help` | show how it works |
+
+```
+odduninstaller change Inkwell
 ```
 
 ## history

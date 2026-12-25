@@ -12,31 +12,33 @@ internal sealed class StoreApps : IStoreApps
 {
     public IReadOnlyList<InstalledApp> List()
     {
-        var apps = new List<InstalledApp>();
-        IEnumerable<Package> packages;
+        List<Package> packages;
         try
         {
-            packages = new PackageManager().FindPackagesForUser("");
+            packages = [.. new PackageManager().FindPackagesForUserWithPackageTypes("", PackageTypes.Main)];
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or COMException)
         {
             Log.Error("store.list", ex);
-            return apps;
+            return [];
         }
 
-        foreach (var package in packages)
-            try
-            {
-                if (Read(package) is { } app)
-                    apps.Add(app);
-            }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or COMException or IOException or ArgumentException)
-            {
-                // A package that is half removed answers nothing about itself.
-                Log.Write("INFO", "store.list", ex.Message, null);
-            }
+        // Windows looks into the files of each package for its name. One after another that takes seconds.
+        return [.. packages.AsParallel().AsOrdered().WithDegreeOfParallelism(8).Select(TryRead).OfType<InstalledApp>()];
+    }
 
-        return apps;
+    private static InstalledApp? TryRead(Package package)
+    {
+        try
+        {
+            return Read(package);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or COMException or IOException or ArgumentException)
+        {
+            // A package that is half removed answers nothing about itself.
+            Log.Write("INFO", "store.list", ex.Message, null);
+            return null;
+        }
     }
 
     private static InstalledApp? Read(Package package)
@@ -51,7 +53,8 @@ internal sealed class StoreApps : IStoreApps
         if (package.GetAppListEntries().Count == 0)
             return null;
         var version = package.Id.Version;
-        string? folder = package.InstalledLocation?.Path;
+        // The other way to ask opens the folder each time, which is a hundred times slower. Older versions of Windows only have that.
+        string? folder = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041) ? package.InstalledPath : package.InstalledLocation?.Path;
         return new InstalledApp
         {
             Id = "store:" + package.Id.FullName,

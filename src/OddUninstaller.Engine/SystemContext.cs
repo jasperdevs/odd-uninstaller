@@ -56,6 +56,12 @@ public sealed class SystemPaths
         catch (EntryPointNotFoundException) { return ""; }
     }
 
+    /// <summary>
+    /// Another place for the settings, the history and the backups, for somebody who tries something out. Without it a
+    /// history that is only half in its own folder would mix with the real one.
+    /// </summary>
+    public static string? OwnData => Environment.GetEnvironmentVariable("ODDUNINSTALLER_DATA") is { Length: > 0 } folder ? Path.GetFullPath(folder) : null;
+
     public static SystemPaths Real()
     {
         static string Folder(Environment.SpecialFolder folder) => Environment.GetFolderPath(folder, Environment.SpecialFolderOption.DoNotVerify);
@@ -67,7 +73,7 @@ public sealed class SystemPaths
             {
                 Kind = SystemKind.Windows,
                 Home = home,
-                Data = Path.Combine(local, "OddUninstaller"),
+                Data = OwnData ?? Path.Combine(local, "OddUninstaller"),
                 // A 32-bit question gets the x86 folder for both, so the 64-bit one is asked for by name.
                 ProgramFiles = Environment.GetEnvironmentVariable("ProgramW6432") ?? Folder(Environment.SpecialFolder.ProgramFiles),
                 ProgramFilesX86 = Folder(Environment.SpecialFolder.ProgramFilesX86),
@@ -99,8 +105,8 @@ public sealed class SystemPaths
             Kind = mac ? SystemKind.Mac : SystemKind.Linux,
             Home = home,
             Personal = mac ? [] : Named(home),
-            Data = mac ? Path.Combine(home, "Library", "Application Support", "OddUninstaller")
-                : Path.Combine(Environment.GetEnvironmentVariable("XDG_DATA_HOME") is { Length: > 0 } data ? data : Path.Combine(home, ".local", "share"), "OddUninstaller"),
+            Data = OwnData ?? (mac ? Path.Combine(home, "Library", "Application Support", "OddUninstaller")
+                : Path.Combine(Environment.GetEnvironmentVariable("XDG_DATA_HOME") is { Length: > 0 } data ? data : Path.Combine(home, ".local", "share"), "OddUninstaller")),
         };
     }
 }

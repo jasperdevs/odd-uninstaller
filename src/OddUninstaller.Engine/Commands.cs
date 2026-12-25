@@ -22,17 +22,22 @@ public static class Commands
     public static CommandLine For(Func<UninstallEngine> engine, CommandHost host)
     {
         Func<Run, Task> With(Func<CommandWork, Task> work) => run => work(new CommandWork(engine, host, run));
-        string sources = string.Join('|', Enum.GetNames<AppSource>().Select(name => name.ToLowerInvariant()));
+        string sources = string.Join('|', Enum.GetNames<AppSource>().Where(name => name != nameof(AppSource.Gone)).Select(name => name.ToLowerInvariant()));
         return new CommandLine(Program, "removes apps, and what they leave behind.",
             new Command("list [TEXT...]", "Lists what is installed, or the apps and makers with this text in their name.", With(job => job.ListAsync()))
             {
-                Options = [new("--sort name|size|installed|used", "in which order"), new($"--from {sources}", "only apps from there"), new("--sizes", "measure apps that don't say how large they are"), Option.Json, Option.Quiet],
-                Examples = ["list", "list mail", "list --sizes --sort size", "list --json"],
+                Options = [new("--sort name|size|installed|used", "in which order"), new($"--from {sources}", "only apps from there"), new("--sizes", "measure apps that don't say how large they are"), new("--csv", "as a table for a spreadsheet"), Option.Json, Option.Quiet],
+                Examples = ["list", "list mail", "list --sizes --sort size", "list --csv > apps.csv"],
             },
-            new Command("leftovers NAME...", "Shows what belongs to an app, and why. Changes nothing.", With(job => job.LeftoversAsync()))
+            new Command("show NAME...", "Shows what is known about an app: its folder, its maker, and how it is removed.", With(job => job.ShowAsync()))
             {
                 Options = [Option.FilesFrom, Option.Json, Option.Quiet],
-                Examples = ["leftovers Inkwell", "leftovers Inkwell --json"],
+                Examples = ["show Inkwell"],
+            },
+            new Command("leftovers [NAME...]", "Shows what belongs to an app, and why. Without a name, what apps left behind that are gone already. Changes nothing.", With(job => job.LeftoversAsync()))
+            {
+                Options = [Option.FilesFrom, Option.Json, Option.Quiet],
+                Examples = ["leftovers Inkwell", "leftovers", "leftovers Inkwell --json"],
             },
             new Command("remove NAME...", "Removes apps with their own uninstallers, and then what they leave behind.", With(job => job.RemoveAsync()))
             {
@@ -50,6 +55,18 @@ public static class Commands
                 ],
                 Examples = ["remove Inkwell --dry-run", "remove Inkwell 'Kiln Editor'", "remove 'Contoso *' --yes", $"cat names.txt | {Program} remove - --yes"],
             },
+            new Command("clean [NAME...]", "Removes what apps left behind that are gone already.", With(job => job.CleanGoneAsync()))
+            {
+                Options =
+                [
+                    DryRun, Yes,
+                    new("--with PATH...", "also remove this, though it isn't certain. Write --with again for each one"),
+                    new("--without PATH...", "keep this. Write --without again for each one"),
+                    Option.Json, Option.Quiet,
+                ],
+                Examples = ["clean --dry-run", "clean", "clean Inkwell"],
+            },
+            new Command("change NAME", "Opens the app's own window to change or repair it, when it has one.", With(job => job.ChangeAsync())) { Options = [Option.FilesFrom, Option.Quiet], Examples = ["change Inkwell"] },
             new Command("history [ID...]", "Lists what was removed, or shows one removal in full.", With(job => job.ShowHistory()))
             {
                 Options = [Option.Json, Option.Quiet],
@@ -164,6 +181,12 @@ internal sealed class CommandWork(Func<UninstallEngine> make, CommandHost host, 
             "used" => found.OrderByDescending(app => app.LastUsed ?? DateTime.MinValue),
             _ => found,
         }).ToList();
+        if (run.Has("--csv"))
+        {
+            run.Out.Write(AppTable.Csv(apps));
+            return;
+        }
+
         int wide = Math.Clamp(apps.Select(app => app.Name.Length).DefaultIfEmpty(0).Max(), 10, 44);
         foreach (var app in apps)
             Result(Shown(app), $"{Cut(app.Name, wide)}  {Cut(app.Version ?? "", 16)}  {Commands.Size(app.SizeBytes),9}  {Day(app.InstalledOn),-10}  {app.Source.ToString().ToLowerInvariant()}{(app.IsProtected ? ", stays" : "")}".TrimEnd());
@@ -266,8 +289,38 @@ internal sealed class CommandWork(Func<UninstallEngine> make, CommandHost host, 
         }
     }
 
+    public async Task ShowAsync()
+    {
+        if (await FindAsync() is not var (apps, _))
+            return;
+        foreach (var found in apps)
+        {
+            var app = found.SizeBytes is null ? found with { SizeBytes = await Engine.MeasureAsync(found, run.Stop) } : found;
+            var lines = new List<string> { app.Name };
+            lines.AddRange(AppTable.Facts(app).Select(fact => $"  {fact.Name,-16}{fact.Value}"));
+            Result(new { App = Shown(app), app.Website, app.SystemName, app.RegistryKey, app.UninstallCommand, CanBeChanged = UninstallEngine.CanChange(app) }, string.Join(Environment.NewLine, lines));
+        }
+    }
+
+    public async Task ChangeAsync()
+    {
+        if (await FindAsync() is not var (apps, _))
+            return;
+        if (apps.Count > 1)
+            throw new Mistake("Only one app can be changed at a time.");
+        run.Note($"Opening the window of {apps[0].Name}...");
+        if (await Engine.ChangeAsync(apps[0]) is { Removed: false } outcome)
+            run.Fail(apps[0].Name, outcome.Cancelled ? "It was canceled." : outcome.Message ?? "It didn't start.");
+    }
+
     public async Task LeftoversAsync()
     {
+        if (run.Words.Count == 0 && !run.Values("--files-from").Any())
+        {
+            await CleanGoneAsync(onlyShow: true);
+            return;
+        }
+
         if (await FindAsync() is not var (apps, installed))
             return;
         foreach (var app in apps)
@@ -279,6 +332,60 @@ internal sealed class CommandWork(Func<UninstallEngine> make, CommandHost host, 
                 Result(new { App = Shown(app), Leftovers = leftovers.Select(one => Shown(one, sure.Contains(one))) }, "");
             run.Note($"{(leftovers.Count == 0 ? "Nothing was found that belongs" : leftovers.Count == 1 ? "1 thing belongs" : $"{leftovers.Count} things belong")} to {app.Name}. Nothing was changed.");
         }
+    }
+
+    // Apps that are gone
+
+    /// <param name="onlyShow">For the command that never changes anything.</param>
+    public async Task CleanGoneAsync(bool onlyShow = false)
+    {
+        var installed = await Engine.ListAsync(run.Stop);
+        var found = new List<(InstalledApp App, IReadOnlyList<Leftover> Leftovers)>();
+        if (run.Words.Count == 0)
+            found.AddRange(await Engine.FindGoneAsync(installed, run.Stop));
+        foreach (var name in run.Words)
+        {
+            if (Names.Key(name).Length < 2)
+                throw new Mistake($"{name} could be anything. Write the name of the app.");
+            if (await Engine.FindGoneAsync(name, installed, run.Stop) is not { } gone)
+                run.Fail(name, $"It is still installed. To remove it: {Commands.Program} remove");
+            else if (gone.Leftovers.Count > 0)
+                found.Add(gone);
+            else
+                run.Note($"Nothing was found that is called {name}.");
+        }
+
+        var going = found.Select(one => new Going(one.App, force: false) { Leftovers = one.Leftovers }).ToList();
+        foreach (var one in going)
+            one.Choose(onlyShow ? [.. UninstallEngine.Ticked(one.App, false, one.Leftovers)] : [.. one.Leftovers.Where(left => (left.Confidence == Confidence.Sure || run.Values("--with").Any(path => Is(left, path))) && !run.Values("--without").Any(path => Keeps(left, path)))]);
+        List<string> unknown = onlyShow ? [] : [.. run.Values("--with").Where(path => !going.Exists(one => one.Leftovers.Any(left => Is(left, path)))).Concat(run.Values("--without").Where(path => !going.Exists(one => one.Leftovers.Any(left => Keeps(left, path)))))];
+        foreach (var path in unknown)
+            run.Fail(path, "It is not among what was found. Nothing was changed.");
+        if (unknown.Count > 0)
+            return;
+        bool only = onlyShow || run.Has(Option.DryRun);
+        if (going.Count > 0 && !only)
+        {
+            Engine.History.Check();
+            await FinishAsync(going, installed);
+        }
+
+        foreach (var one in going)
+        {
+            if (only)
+            {
+                Say(one.App.Name);
+                Show(one.Leftovers, one.Chosen, Say);
+            }
+
+            if (run.Has(Option.Json))
+                Result(new { App = Shown(one.App), HistoryId = one.Entry?.Id, Items = one.Entry?.Items.Select(Shown) ?? [], Leftovers = one.Leftovers.Select(left => Shown(left, one.Chosen.Contains(left))) }, "");
+        }
+
+        if (run.Words.Count == 0 && going.Count == 0)
+            run.Note("Nothing was found of apps that are gone.");
+        else if (only)
+            run.Note("Nothing was changed.");
     }
 
     /// <summary>
@@ -488,14 +595,14 @@ internal sealed class CommandWork(Func<UninstallEngine> make, CommandHost host, 
         var outcome = await Engine.RemoveAsync(app, silent);
         if (!outcome.Removed)
         {
-            Trouble(one, outcome.Cancelled ? "It was canceled." : outcome.Message ?? $"It was not removed. Its uninstaller ended with code {outcome.ExitCode}.");
+            Trouble(one, outcome.Cancelled ? "It was canceled." : UninstallEngine.HasNoUninstaller(app) ? "Its uninstaller is missing. Add --force to remove its files and settings without it." : outcome.Message ?? $"It was not removed. Its uninstaller ended with code {outcome.ExitCode}.");
             return;
         }
 
         if (UninstallEngine.IsItsFiles(app))
             return;
         one.Gone = true;
-        Say($"{app.Name} is removed.");
+        Say($"{app.Name} is removed." + (outcome.NeedsRestart ? " Restart the computer to finish." : ""));
         try
         {
             one.Entry = Engine.Begin(app);
@@ -509,7 +616,12 @@ internal sealed class CommandWork(Func<UninstallEngine> make, CommandHost host, 
 
     private async Task CleanAsync(List<Going> going)
     {
-        var others = await SearchAsync(going, await Engine.ListAsync(), CancellationToken.None);
+        await FinishAsync(going, await SearchAsync(going, await Engine.ListAsync(), CancellationToken.None));
+    }
+
+    /// <summary>Shows what was found, asks, and moves it away.</summary>
+    private async Task FinishAsync(List<Going> going, IReadOnlyList<InstalledApp> others)
+    {
         var list = new List<string>();
         foreach (var one in going)
         {
@@ -526,6 +638,9 @@ internal sealed class CommandWork(Func<UninstallEngine> make, CommandHost host, 
         if (asks && !Agrees($"{string.Join('\n', list)}\nMove the {(count == 1 ? "one" : count)} with an x to the {Commands.TrashName(Engine)}?"))
             going.ForEach(one => one.Choose([]));
 
+        going = [.. going];
+        if (going.RemoveAll(one => one.App.Source == AppSource.Gone && one.Chosen.Count == 0) > 0)
+            run.Note(count == 0 ? "Nothing of it is certain. Name what should go with --with." : "What has no x stays. Name it with --with if it should go.");
         foreach (var one in going.Where(one => !one.Itself && one.Chosen.Count == 0))
             Trouble(one, "It stays. Nothing was changed.");
         going.RemoveAll(one => one.Problem is not null);

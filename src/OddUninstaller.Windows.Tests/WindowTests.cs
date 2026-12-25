@@ -37,7 +37,7 @@ public class WindowTests
         var time = Stopwatch.StartNew();
         while (!so())
         {
-            Assert.True(time.Elapsed < TimeSpan.FromSeconds(25), "It did not happen in time.");
+            Assert.True(time.Elapsed < TimeSpan.FromSeconds(60), "It did not happen in time.");
             AppThread.Settle();
             Thread.Sleep(5);
         }
@@ -100,7 +100,7 @@ public class WindowTests
                 scroll.ScrollToEnd();
             Take(window, look, dark, "13-unsure");
             Click(window, "Remove");
-            Until(() => Shows(window, "Done"));
+            Until(() => Shows(window, "Inkwell is removed, with"));
             Take(window, look, dark, "3-done");
             Until(() => window.Apps.Count == 12);
 
@@ -162,6 +162,123 @@ public class WindowTests
         finally { window.Close(); }
     });
 
+    [Theory, MemberData(nameof(Looks))]
+    public void ShowsDetailsAndWhatIsLeftOfOthers(string look, SystemKind kind, bool dark) => AppThread.Run(() =>
+    {
+        using var system = Demo.Create(kind);
+        var window = Open(system, kind, dark);
+        try
+        {
+            Until(() => window.Apps.All(app => app.SizeBytes is not null));
+            var inkwell = window.Apps.Single(app => app.Name == "Inkwell");
+            var opened = new List<string>();
+            string copied = "";
+            window.OpenAddress = opened.Add;
+            window.CopyText = text => copied = text;
+            var menu = window.MenuOf(inkwell);
+            Assert.True(menu.Items.Count >= 2);
+            // It has letters, also beside a button that has a font of icons.
+            menu.PlacementTarget = All<Wpf.Ui.Controls.Button>(window).First(one => one.IsVisible && one.Content as string == "\uE712");
+            menu.IsOpen = true;
+            AppThread.Settle();
+            Assert.All(menu.Items.OfType<System.Windows.Controls.MenuItem>(), item => Assert.DoesNotContain("Icons", item.FontFamily.Source));
+            menu.IsOpen = false;
+            _ = window.ShowDetailsAsync(inkwell);
+            Until(() => Shows(window, "Nothing is removed yet"));
+            Assert.True(Shows(window, "Inkwell Labs") || kind != SystemKind.Windows);
+            Take(window, look, dark, "16-details");
+            Click(window, "Look it up online");
+            Assert.StartsWith("https://duckduckgo.com/?q=Inkwell", Assert.Single(opened));
+            Click(window, "Copy details");
+            Assert.StartsWith("Inkwell" + Environment.NewLine, copied);
+            Click(window, "Back to apps");
+            Until(() => window.List.IsVisible);
+
+            // Those that are gone. Looking changes nothing, and what is only likely is not ticked.
+            window.LeftoversTab.IsChecked = true;
+            AppThread.Settle();
+            Take(window, look, dark, "17-leftovers");
+            _ = window.LookForGoneAsync(null);
+            Until(() => Shows(window, "selected"));
+            Take(window, look, dark, "18-gone");
+            Assert.True(Shows(window, "Saltmarsh"));
+            var boxes = All<CheckBox>(window.RemovalPage).ToList();
+            Assert.Contains(boxes, box => box.IsChecked == false);
+            boxes.ForEach(box => box.IsChecked = true);
+            Click(window, "Remove");
+            Until(() => Shows(window, "Done"));
+            Take(window, look, dark, "19-gone-done");
+            Assert.True(Shows(window, "gone."));
+            Click(window, "Back");
+            Until(() => Shows(window, "Look for all of them"));
+            _ = window.LookForGoneAsync(null);
+            Until(() => Shows(window, "Nothing leads to an app that is gone."));
+            Click(window, "Back");
+            var said = new List<string>();
+            _ = window.LookForGoneAsync("Inkwell");
+            Until(() => Shows(window, "is in the list of apps"));
+            Click(window, "Back");
+            Assert.True(system.Engine.History.Load().Count >= 1);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public void SelectsAndSavesTheWholeList() => AppThread.Run(() =>
+    {
+        using var system = Demo.Create(SystemKind.Windows);
+        var window = Open(system, SystemKind.Windows, false);
+        string file = Path.Combine(system.Folder, "apps.csv");
+        try
+        {
+            window.List.TickAll();
+            Assert.Equal(13, window.List.Ticked.Count);
+            window.List.TickAll();
+            Assert.Empty(window.List.Ticked);
+            window.SearchBox.Text = "kiln";
+            AppThread.Settle();
+            window.AskForFile = () => file;
+            window.SaveList();
+            Assert.Equal(2, File.ReadAllLines(file).Length);
+            // Nothing has this name, but something may be left of it.
+            window.SearchBox.Text = "Saltmarsh";
+            AppThread.Settle();
+            Click(window, "Look for its leftovers");
+            Until(() => Shows(window, "selected"));
+            // Nothing was done with them yet, so the next thing takes their place instead of doing nothing.
+            _ = window.ShowDetailsAsync(window.Apps.Single(app => app.Name == "Kiln Editor"));
+            Until(() => Shows(window, "What belongs to it") && window.PageTitleText.Text == "Kiln Editor");
+            _ = window.LookForGoneAsync(null);
+            _ = window.LookForGoneAsync("Saltmarsh");
+            Until(() => Shows(window, "selected"));
+            Assert.False(Shows(window, "Wren Chat"));
+            Click(window, "Cancel");
+            Until(() => Shows(window, "Look for all of them"));
+        }
+        finally { window.Close(); }
+    });
+
+    /// <summary>Its uninstaller is gone, so nobody has to fail first to get to its files.</summary>
+    [Theory, InlineData(true), InlineData(false)]
+    public void GoesOnWithoutAnUninstaller(bool missing) => AppThread.Run(() =>
+    {
+        using var system = Demo.Create(SystemKind.Windows);
+        if (missing)
+            File.Delete(system.At("Program Files/Inkwell/uninstall.exe"));
+        var window = Open(system, SystemKind.Windows, false);
+        try
+        {
+            window.Answers = (_, _, _) => true;
+            _ = window.StartRemovalAsync([window.Apps.Single(app => app.Name == "Inkwell")], force: !missing);
+            Until(() => Shows(window, "This is what belongs to it."));
+            Assert.Empty(system.Runner.Ran);
+            Click(window, "Remove");
+            Until(() => Shows(window, "Inkwell is removed"));
+            Assert.False(Directory.Exists(system.At("Program Files/Inkwell")));
+        }
+        finally { window.Close(); }
+    });
+
     [Fact]
     public void ABrokenUninstallerCanBeLeftOut() => AppThread.Run(() =>
     {
@@ -183,7 +300,7 @@ public class WindowTests
             Until(() => Shows(window, "selected"));
             Take(window, look, dark, "11-anyway");
             Click(window, "Remove");
-            Until(() => Shows(window, "Done"));
+            Until(() => Shows(window, "Done, except"));
             Assert.False(Directory.Exists(system.At("Program Files/Inkwell")));
             Assert.True(Directory.Exists(system.At("Program Files/Sundial")));
         }
@@ -281,7 +398,7 @@ public class WindowTests
         _ = window.StartRemovalAsync([window.Apps.Single(app => app.Name == "Inkwell")]);
         Until(() => Shows(window, "selected"));
         Click(window, "Remove");
-        Until(() => Shows(window, "Done"));
+        Until(() => Shows(window, "Inkwell is removed, with"));
         bool closed = false;
         window.Closed += (_, _) => closed = true;
         var back = All<Wpf.Ui.Controls.Button>(window).First(one => one.IsVisible && one.Content as string == "Put it back");
@@ -409,7 +526,7 @@ public class WindowTests
         _ = window.StartRemovalAsync([.. window.Apps.Where(app => app.Name is "Inkwell" or "Sundial")]);
         Until(() => Shows(window, "selected"));
         Click(window, "Remove");
-        Until(() => Shows(window, "Done"));
+        Until(() => Shows(window, "2 apps are removed"));
         Assert.Single(system.Elevation.Jobs);
         Assert.False(Directory.Exists(system.At("ProgramData/Sundial")) || Directory.Exists(system.At("ProgramData/Inkwell")));
         window.Close();

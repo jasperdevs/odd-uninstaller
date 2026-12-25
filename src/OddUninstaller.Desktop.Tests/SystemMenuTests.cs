@@ -28,7 +28,7 @@ public sealed class SystemMenuTests
                 _ = window.StartRemovalAsync([window.Apps.Single(app => app.Name == "Inkwell")]);
                 WindowTests.Until(() => window.SystemMenu?.Title == "Inkwell"); // its leftovers
                 WindowTests.Click(window, "Remove");
-                WindowTests.Until(() => window.SystemMenu?.Title == "Done");
+                WindowTests.Until(() => window.SystemMenu?.Title == "Apps");
             }
             finally { window.Close(); }
         }

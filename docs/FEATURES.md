@@ -7,6 +7,17 @@ the window is not in it, and when a command in it does not exist.
 |---|---|
 | `Apps`: the list | `list` |
 | Search | `list TEXT` |
+| `Look for its leftovers`, when nothing has that name | `leftovers`, `clean NAME` |
+| `Show details` on an app, `Back to apps`, `Copy details` | `show NAME` |
+| `Open its folder`, `Open its website`, `Look it up online` | `show NAME` shows the folder and the address |
+| `Change or repair` | `change NAME` |
+| `Remove without its uninstaller` | `remove NAME --force` |
+| `Select all`, Ctrl+A, and Shift with a click | not needed: a pattern such as `'Contoso *'` names several |
+| `Save the list` | `list --csv > apps.csv` |
+| `Read the list again` | not needed: a command always reads it |
+| `Leftovers`: `Look for all of them` | `leftovers`, `clean` |
+| `Look`, `Look for one app` | `clean NAME`. `--dry-run` only shows it |
+| `Finish that first. You find it under {0}.` | not needed: commands run beside each other |
 | `Name`, `Size`, `Date installed`, `Last used` | `list --sort name`, `size`, `installed`, `used` |
 | `All apps` and the other sources | `list --from SOURCE` |
 | Sizes that are measured | `list --sizes` |
@@ -26,7 +37,7 @@ the window is not in it, and when a command in it does not exist.
 | A tick on a leftover | `remove NAME --with PATH` |
 | A tick taken away | `remove NAME --without PATH` |
 | `Keep all`, `Cancel` | `remove NAME --keep`, or no to the question |
-| `Back to apps`, `Close`, `Close anyway` | not needed: there is no window |
+| `Back to apps`, `Back`, `Close`, `Close anyway` | not needed: there is no window |
 | `This is what happened`, when something breaks | the error output |
 | `History` | `history` |
 | `Show details` | `history ID` |
@@ -37,6 +48,7 @@ the window is not in it, and when a command in it does not exist.
 | `Language` | `settings language CODE` |
 | `Size of the interface` | `settings size 125` |
 | `No animations` | `settings animations off` |
+| `In the menu of files` (Windows) | `settings menu on` |
 | `Use in the terminal`, `Use it` on a Mac's first start | `settings terminal on` |
 | `Look for updates` in the settings | `settings updates off` |
 | `Show what is new` | `settings news off`. The news themselves: `news` |
@@ -65,6 +77,8 @@ Each result is one object on a line of its own. These fields stay. New ones can 
 | Command | Fields |
 |---|---|
 | `list` | `id`, `name`, `version`, `publisher`, `source`, `sizeBytes`, `installedOn`, `lastUsed`, `location`, `canBeRemoved`, `protectedBecause` |
+| `show` | `app` (as in `list`), `website`, `systemName`, `registryKey`, `uninstallCommand`, `canBeChanged` |
+| `clean` | `app` (as in `list`), `historyId`, `items` (as in `history`), `leftovers` (as below) |
 | `leftovers` | `app` (as in `list`) and `leftovers`: `path`, `kind`, `sizeBytes`, `certainty` (`sure`, `likely`, `unsure`), `reason`, `needsAdmin`, `selected` |
 | `remove` | `app`, `removed`, `alsoRemoved`, `problem`, `historyId`, `items` (as in `history`), `notSelected` (as in `leftovers`) |
 | `remove --dry-run` | `app`, `wouldBeRemoved`, `problem`, `alsoRemoved`, `leftovers` (as above) |

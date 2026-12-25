@@ -12,6 +12,7 @@ internal sealed class RemovalItem(InstalledApp app)
     /// <summary>Why it did not go as it should, in plain words.</summary>
     public string? Message { get; set; }
     public Footprint? Footprint { get; set; }
+    public bool NeedsRestart { get; set; }
     public IReadOnlyList<Leftover> Leftovers { get; set; } = [];
     /// <summary>Its entry in the history. There from the moment its uninstaller is done.</summary>
     public HistoryEntry? Begun { get; set; }
@@ -30,6 +31,16 @@ internal sealed class RemovalItem(InstalledApp app)
 internal sealed class Removal(UninstallEngine engine, IReadOnlyList<InstalledApp> apps, bool quiet)
 {
     public IReadOnlyList<RemovalItem> Items { get; } = [.. apps.Select(app => new RemovalItem(app))];
+
+    /// <summary>For apps that are gone already. Only what is left of them is there to be chosen.</summary>
+    public Removal(UninstallEngine engine, IReadOnlyList<(InstalledApp App, IReadOnlyList<Leftover> Leftovers)> gone) : this(engine, [.. gone.Select(one => one.App)], quiet: true)
+    {
+        foreach (var (item, found) in Items.Zip(gone))
+            (item.State, item.Leftovers) = (RemovalState.Removed, found.Leftovers);
+    }
+
+    /// <summary>Leaves out the uninstallers from the beginning, because somebody asked for that.</summary>
+    public bool Force { get; init; }
     public CancellationTokenSource Stop { get; } = new();
 
     /// <summary>An item has another state now. May come from any thread.</summary>
@@ -66,9 +77,18 @@ internal sealed class Removal(UninstallEngine engine, IReadOnlyList<InstalledApp
                     continue;
                 }
 
+                // Without an uninstaller only its files are left to remove, and they are shown before anything happens.
+                if (Force || UninstallEngine.HasNoUninstaller(item.App))
+                {
+                    item.Force = true;
+                    Set(item, RemovalState.Removed);
+                    continue;
+                }
+
                 Set(item, RemovalState.Removing);
                 // An uninstaller that is ended in the middle leaves half an app. So Stop is only for the ones after it.
                 var outcome = await Task.Run(() => engine.RemoveAsync(item.App, quiet, CancellationToken.None));
+                item.NeedsRestart = outcome.NeedsRestart;
                 if (outcome.Removed && !UninstallEngine.IsItsFiles(item.App))
                     item.Begun = Begin(item.App);
                 Set(item, outcome.Removed ? RemovalState.Removed : outcome.Cancelled ? RemovalState.Cancelled : item.App.IsProtected ? RemovalState.Refused : RemovalState.Failed, outcome.Message);

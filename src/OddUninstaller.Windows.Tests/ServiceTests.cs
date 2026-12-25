@@ -5,6 +5,26 @@ using Xunit;
 
 namespace OddUninstaller.Tests;
 
+/// <summary>
+/// Never the settings, the history and the log of the person whose computer this is. Set before any test runs: when the
+/// first window did it, a test that came before it and put back what it found opened the real folder for all others.
+/// </summary>
+internal static class OwnFolder
+{
+    public static string Path { get; } = Directory.CreateTempSubdirectory("odduninstaller-look-").FullName;
+
+    [System.Runtime.CompilerServices.ModuleInitializer]
+    internal static void Use()
+    {
+        AppPaths.Override = Path;
+        AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+        {
+            try { Directory.Delete(Path, true); }
+            catch (IOException) { }
+        };
+    }
+}
+
 /// <summary>Settings and updates. The version for Linux and macOS compiles this file too.</summary>
 [Collection("App")]
 public sealed class ServiceTests : IDisposable
@@ -16,6 +36,7 @@ public sealed class ServiceTests : IDisposable
 
     public void Dispose()
     {
+        Assert.NotNull(_before);
         AppPaths.Override = _before;
         Directory.Delete(_folder, recursive: true);
     }
@@ -47,7 +68,7 @@ public sealed class ServiceTests : IDisposable
     public void EverySettingIsACommand()
     {
         var settings = new Settings();
-        var commands = CommandPrompt.SettingsOf(settings).Where(one => one.Name != "terminal").ToList();
+        var commands = CommandPrompt.SettingsOf(settings).Where(one => one.Name is not ("terminal" or "menu")).ToList();
         // What the app writes down for itself is none.
         var known = typeof(Settings).GetProperties().Where(one => one.CanWrite && one.Name is not (nameof(Settings.IsNew) or nameof(Settings.LastNewsSeen))).ToList();
         Assert.Equal(known.Count, commands.Count);
@@ -62,6 +83,30 @@ public sealed class ServiceTests : IDisposable
             }
         }
     }
+
+#if WINDOWS
+    /// <summary>In a key of its own, and only where nobody has a menu that could be changed.</summary>
+    [Fact]
+    public void TheMenuOfFilesComesAndGoes()
+    {
+        Assert.SkipUnless(Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true", "Only on the clean machines of GitHub Actions.");
+        FileMenu.Root = @"Software\OddUninstallerTest\";
+        try
+        {
+            Assert.False(FileMenu.IsOn);
+            FileMenu.Set(true);
+            Assert.True(FileMenu.IsOn);
+            FileMenu.Set(true);
+            FileMenu.Set(false);
+            Assert.False(FileMenu.IsOn);
+        }
+        finally
+        {
+            FileMenu.Root = "";
+            Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(@"Software\OddUninstallerTest", throwOnMissingSubKey: false);
+        }
+    }
+#endif
 
 #if !WINDOWS
     [Fact]

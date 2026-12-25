@@ -76,6 +76,38 @@ public static class Files
         }
     }
 
+    /// <summary>
+    /// Whether it is certain that this is not there any more. A drive that is not connected and a folder that may not be
+    /// read don't say that.
+    /// </summary>
+    public static bool IsGone(string path)
+    {
+        try
+        {
+            string name = Path.GetFileName(path);
+            return !Exists(path) && Path.GetDirectoryName(path) is { } parent && Directory.Exists(parent)
+                && !Directory.EnumerateFileSystemEntries(parent, "*", new EnumerationOptions { IgnoreInaccessible = false, AttributesToSkip = 0 }).Any(entry => Path.GetFileName(entry).Equals(name, StringComparison.OrdinalIgnoreCase));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>The highest folder on the way to a file that is gone. Null when its folder is there, or nobody can say.</summary>
+    public static string? GoneFolder(string file)
+    {
+        string? gone = null;
+        for (var folder = Path.GetDirectoryName(file); folder is not null; folder = Path.GetDirectoryName(folder))
+        {
+            if (Directory.Exists(folder))
+                return gone is not null && IsGone(gone) ? gone : null;
+            gone = folder;
+        }
+
+        return null;
+    }
+
     public static bool IsEmptyFolder(string folder)
     {
         try

@@ -74,7 +74,12 @@ osx-*)
     mkdir "$work/image"
     ditto -x -k "$made"/*-Portable.zip "$work/image"
     ln -s /Applications "$work/image/Applications"
-    hdiutil create -volname OddUninstaller -srcfolder "$work/image" -fs HFS+ -format ULFO "$work/$download"
+    # macOS sometimes still holds the disk it has just made: "Resource busy". A moment later it works.
+    for try in 1 2 3 4 5; do
+        hdiutil create -ov -volname OddUninstaller -srcfolder "$work/image" -fs HFS+ -format ULFO "$work/$download" && break
+        [ $try -lt 5 ] || exit 1
+        sleep 10
+    done
     if [ -n "${MAC_SIGN_APP:-}" ]; then
         codesign --sign "$MAC_SIGN_APP" --timestamp ${MAC_KEYCHAIN:+--keychain "$MAC_KEYCHAIN"} "$work/$download"
     fi

@@ -91,6 +91,17 @@ internal static class Demo
         system.Registry.Add(@"HKCU\Software\Inkwell Labs\Inkwell", ("Theme", "dark"));
         system.Registry.Add(@"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", ("Inkwell", $"\"{system.At("Program Files/Inkwell/Inkwell.exe")}\" --hidden"));
         system.WriteShortcut("home/me/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Inkwell.lnk", system.At("Program Files/Inkwell/Inkwell.exe"));
+
+        // Two that somebody just deleted.
+        string saltmarsh = system.At("Program Files/Saltmarsh/Saltmarsh.exe"), wren = system.At("home/me/AppData/Local/Programs/Wren Chat/Wren.exe");
+        system.WriteShortcut("home/me/Desktop/Saltmarsh.lnk", saltmarsh);
+        system.Registry.Add(@"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", ("Saltmarsh", $"\"{saltmarsh}\" --tray"));
+        foreach (var kind in new[] { "Map", "Tide", "Chart", "Log", "Route" })
+            system.Registry.Add($@"HKCU\Software\Classes\Saltmarsh.{kind}\shell\open\command", ("", $"\"{saltmarsh}\" \"%1\""));
+        Large(system, "home/me/AppData/Roaming/Saltmarsh/tides.db", 126);
+        system.Make("home/me/AppData/Local/Programs");
+        system.WriteShortcut("home/me/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Wren Chat.lnk", wren);
+        Large(system, "home/me/AppData/Roaming/Wren Chat/history.db", 41);
     }
 
     private static void Mac(StandIn system)
@@ -104,7 +115,7 @@ internal static class Demo
         }
 
         // In the order it was asked, which is that of the folder and another one on every system.
-        system.Commands.Answering = (command, arguments) => command != "mdls" ? null : string.Join('\0', arguments.Skip(3).Select(path =>
+        system.Commands.Answering = (command, arguments) => command == "mdfind" ? "" : command != "mdls" ? null : string.Join('\0', arguments.Skip(3).Select(path =>
             Apps.FirstOrDefault(app => app.Name == Path.GetFileNameWithoutExtension(path))?.UsedDaysAgo is { } days ? Now.AddDays(-days).ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + " +0000" : "(null)"));
         const string library = "home/me/Library/";
         Large(system, library + "Application Support/Inkwell/library.db", 38);
@@ -114,6 +125,9 @@ internal static class Demo
         system.Write(library + "Saved Application State/com.inkwelllabs.inkwell.savedState/window.data");
         system.Write(library + "Logs/Inkwell/today.log");
         system.Write(library + "LaunchAgents/com.inkwelllabs.inkwell.helper.plist");
+        Large(system, library + "Containers/org.tidewater.saltmarsh/Data/tides.db", 126);
+        system.Write(library + "Saved Application State/org.tidewater.saltmarsh.savedState/window.data");
+        Large(system, library + "WebKit/chat.wren.Wren/data.db", 41);
     }
 
     private static void Linux(StandIn system)
@@ -144,6 +158,10 @@ internal static class Demo
         Large(system, "home/me/.cache/inkwell/cache.db", 214);
         Large(system, "home/me/.config/inkwell-themes/themes.zip", 4);
         system.Write("home/me/.config/inkwell/settings.toml");
+        system.Make("home/me/Apps");
+        system.Write("home/me/.local/share/applications/saltmarsh.desktop", $"[Desktop Entry]\nType=Application\nName=Saltmarsh\nExec={system.At("home/me").Replace('\\', '/')}/Apps/Saltmarsh.AppImage %U\n");
+        system.Write("home/me/.config/autostart/saltmarsh.desktop", $"[Desktop Entry]\nType=Application\nName=Saltmarsh\nExec={system.At("home/me").Replace('\\', '/')}/Apps/Saltmarsh.AppImage --tray\n");
+        Large(system, "home/me/.local/share/saltmarsh/tides.db", 126);
         system.Write("home/me/.config/autostart/inkwell.desktop", "[Desktop Entry]\nType=Application\nName=Inkwell\nExec=/usr/bin/inkwell --hidden\n");
     }
 

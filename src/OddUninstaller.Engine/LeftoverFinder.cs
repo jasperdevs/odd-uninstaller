@@ -4,12 +4,55 @@ using OddUninstaller.Engine.Windows;
 
 namespace OddUninstaller.Engine;
 
+/// <summary>What takes long to read and is the same for every app of one search.</summary>
+public sealed class SearchMemory(Computer computer)
+{
+    private Task<IReadOnlyList<ScheduledTask>>? _tasks;
+    private List<(string Key, bool IsProgram, string Program)>? _openers;
+    private IReadOnlyList<HiddenProgram>? _hidden;
+
+    public IReadOnlyList<HiddenProgram> Hidden => _hidden ??= computer.Kind == SystemKind.Windows ? new WindowsApps(computer, null).Hidden() : [];
+
+    public Task<IReadOnlyList<ScheduledTask>> TasksAsync(CancellationToken stop) => _tasks ??= ScheduledTasks.ListAsync(computer.Commands, stop);
+
+    /// <summary>Every entry that says with which program files or links of a kind are opened.</summary>
+    public IReadOnlyList<(string Key, bool IsProgram, string Program)> Openers()
+    {
+        if (_openers is not null)
+            return _openers;
+        var all = new List<(string, bool, string)>();
+        foreach (var hive in (string[])["HKCU", "HKLM"])
+        {
+            string classes = hive + @"\Software\Classes";
+            foreach (var name in computer.Registry.SubKeys(classes + @"\Applications"))
+                Add($@"{classes}\Applications\{name}", true);
+            foreach (var name in computer.Registry.SubKeys(classes))
+                if (!name.StartsWith('.'))
+                    Add($@"{classes}\{name}", false);
+        }
+
+        return _openers = all;
+
+        void Add(string key, bool isProgram)
+        {
+            foreach (var verb in (string[])["open", "edit", "play"])
+                if (computer.Registry.Text($@"{key}\shell\{verb}\command", "") is { } command)
+                {
+                    if (UninstallCommand.Split(command, File.Exists)?.Program is { } program)
+                        all.Add((key, isProgram, program));
+                    return;
+                }
+        }
+    }
+}
+
 /// <summary>
 /// Looks for what an app left behind. It only looks in the places where apps keep things, compares whole names, and
 /// passes over everything that could also belong to an app that is still there.
 /// </summary>
-public sealed class LeftoverFinder(Computer computer, Footprint footprint, IReadOnlyList<InstalledApp> others)
+public sealed class LeftoverFinder(Computer computer, Footprint footprint, IReadOnlyList<InstalledApp> others, SearchMemory? memory = null)
 {
+    private readonly SearchMemory _memory = memory ?? new SearchMemory(computer);
     private readonly SystemPaths _paths = computer.Paths;
     private readonly Protection _protection = computer.Protection;
     private readonly InstalledApp _app = footprint.App;
@@ -76,7 +119,21 @@ public sealed class LeftoverFinder(Computer computer, Footprint footprint, IRead
         return Files.AllFiles(folder, limit: 20_000).Any(file => Documents.Contains(file.Extension));
     }
 
-    private string? ClaimedBy(string name) => others.FirstOrDefault(other => Footprint.Claims(other, name))?.Name;
+    private Dictionary<string, string>? _claims;
+
+    /// <summary>The other app that has this name. Hundreds of folders are asked about, so the names of all are put in order once.</summary>
+    private string? ClaimedBy(string name)
+    {
+        if (_claims is null)
+        {
+            _claims = new(StringComparer.Ordinal);
+            foreach (var other in others)
+                foreach (var key in Footprint.ClaimsOf(other))
+                    _claims.TryAdd(key, other.Name);
+        }
+
+        return _claims.GetValueOrDefault(Names.AppKey(name));
+    }
 
     /// <summary>Firefox, Firefox ESR and Firefox Developer Edition are three apps with one folder for their settings.</summary>
     private bool HasSister => others.Any(other => Names.PublisherKey(other.Publisher) is { Length: > 0 } publisher && publisher == Names.PublisherKey(_app.Publisher)
@@ -97,7 +154,15 @@ public sealed class LeftoverFinder(Computer computer, Footprint footprint, IRead
     private bool OthersOfPublisher => Names.PublisherKey(_app.Publisher) is { Length: > 0 } publisher && others.Any(other => Names.PublisherKey(other.Publisher) == publisher);
 
     /// <summary>How sure it is that something of this name is the app's, or null when it is not.</summary>
-    internal (Confidence Confidence, string Reason)? Rate(string name)
+    internal (Confidence Confidence, string Reason)? Rate(string name) => Named(name) is not { } rated ? null : (Most(rated.Confidence), rated.Reason);
+
+    /// <summary>
+    /// An app that is gone may only have been moved to another folder, and then its settings are still used. So its name
+    /// alone is never enough to be sure.
+    /// </summary>
+    private Confidence Most(Confidence found) => _app.Source == AppSource.Gone && found == Confidence.Sure ? Confidence.Likely : found;
+
+    private (Confidence Confidence, string Reason)? Named(string name)
     {
         string key = Names.AppKey(name);
         if (key.Length == 0 || ClaimedBy(name) is not null)
@@ -148,7 +213,9 @@ public sealed class LeftoverFinder(Computer computer, Footprint footprint, IRead
         }
     }
 
-    private bool IsPublisher(string name) => Names.PublisherKey(_app.Publisher) is { Length: > 1 } publisher && (Names.PublisherKey(name) == publisher || Names.Key(name) == publisher);
+    private readonly string _publisher = Names.PublisherKey(footprint.App.Publisher);
+
+    private bool IsPublisher(string name) => _publisher is { Length: > 1 } publisher && (Names.PublisherKey(name) == publisher || Names.Key(name) == publisher);
 
     private (Confidence Confidence, string Reason)? RateInsidePublisher(string name)
     {
@@ -158,7 +225,7 @@ public sealed class LeftoverFinder(Computer computer, Footprint footprint, IRead
         if (others.Any(other => Names.PublisherKey(other.Publisher) == Names.PublisherKey(_app.Publisher) && Footprint.Of(other).NameInsidePublisher is { } theirs && Names.AppKey(theirs) == key))
             return null;
         if (footprint.Names.Any(one => Names.AppKey(one) == key) || footprint.NameInsidePublisher is { } short_ && Names.AppKey(short_) == key)
-            return HasSister ? (Confidence.Likely, "It has the name of the app, but another app here is called almost the same.") : (Confidence.Sure, "It has the name of the app, in the folder of its publisher.");
+            return HasSister ? (Confidence.Likely, "It has the name of the app, but another app here is called almost the same.") : (Most(Confidence.Sure), "It has the name of the app, in the folder of its publisher.");
         return footprint.Aliases.Any(one => Names.AppKey(one) == key) ? (Confidence.Likely, "It is called like a part of the app, in the folder of its publisher.") : null;
     }
 
@@ -189,6 +256,9 @@ public sealed class LeftoverFinder(Computer computer, Footprint footprint, IRead
             Shelf(_paths.ProgramFilesX86, admin: true);
         }
 
+        // What leads to a folder that is gone does nothing any more, whatever that folder was called.
+        if (_app.Source == AppSource.Gone)
+            _inFolder = Confidence.Sure;
         stop.ThrowIfCancellationRequested();
         Shortcuts(IsInApp);
         if (_app.Source == AppSource.Store)
@@ -197,7 +267,7 @@ public sealed class LeftoverFinder(Computer computer, Footprint footprint, IRead
         stop.ThrowIfCancellationRequested();
         Services(IsInApp);
         if (folder is not null)
-            foreach (var task in await ScheduledTasks.ListAsync(computer.Commands, stop).ConfigureAwait(false))
+            foreach (var task in await _memory.TasksAsync(stop).ConfigureAwait(false))
                 if (task.Programs.Any(IsInApp))
                     Add(LeftoverKind.ScheduledTask, task.Name, _inFolder, "It starts a program from the folder of the app.", admin: true);
     }
@@ -253,7 +323,7 @@ public sealed class LeftoverFinder(Computer computer, Footprint footprint, IRead
 
             if (deep)
                 foreach (var folder in Files.Folders(root))
-                    if (Rate(Path.GetFileName(folder)) is { Confidence: Confidence.Sure } && Files.AllFiles(folder).All(file => _found.Any(one => _protection.IsSame(one.Path, file.FullName))))
+                    if (Named(Path.GetFileName(folder)) is { Confidence: Confidence.Sure } && Files.AllFiles(folder).All(file => _found.Any(one => _protection.IsSame(one.Path, file.FullName))))
                         Add(LeftoverKind.Folder, folder, Confidence.Sure, "It is the folder of the app in the Start menu.", admin);
         }
     }
@@ -297,26 +367,10 @@ public sealed class LeftoverFinder(Computer computer, Footprint footprint, IRead
                         Add(LeftoverKind.StartupEntry, $"{current}{run}::{value.Name}", _inFolder, "It starts a program from the folder of the app when you sign in.", admin: hive != "HKCU");
         }
 
-        foreach (var hive in (string[])["HKCU", "HKLM"])
-        {
-            string classes = hive + @"\Software\Classes";
-            bool Opens(string key)
-            {
-                foreach (var verb in (string[])["open", "edit", "play"])
-                    if (registry.Text($@"{key}\shell\{verb}\command", "") is { } command)
-                        return isInApp(Program(command));
-                return false;
-            }
-
-            if (_app.Location is null)
-                continue;
-            foreach (var name in registry.SubKeys(classes + @"\Applications"))
-                if (Opens($@"{classes}\Applications\{name}"))
-                    Key($@"{classes}\Applications\{name}", _inFolder, "It opens files with a program from the folder of the app.");
-            foreach (var name in registry.SubKeys(classes))
-                if (!name.StartsWith('.') && Opens($@"{classes}\{name}"))
-                    Key($@"{classes}\{name}", _inFolder, "It opens files or links with a program from the folder of the app.");
-        }
+        if (_app.Location is not null)
+            foreach (var (key, isProgram, program) in _memory.Openers())
+                if (isInApp(program))
+                    Key(key, _inFolder, isProgram ? "It opens files with a program from the folder of the app." : "It opens files or links with a program from the folder of the app.");
 
         const string firewall = @"HKLM\SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\FirewallRules";
         if (_app.Location is not null)
@@ -415,10 +469,10 @@ public sealed class LeftoverFinder(Computer computer, Footprint footprint, IRead
         bool starts = Path.GetFileName(place) is "LaunchAgents" or "LaunchDaemons";
         foreach (var folder in Files.Folders(place))
             if (Mine(Path.GetFileName(folder)))
-                Add(LeftoverKind.Folder, folder, Confidence.Sure, "It has the identifier of the app, which no other app has.", admin);
+                Add(LeftoverKind.Folder, folder, Most(Confidence.Sure), "It has the identifier of the app, which no other app has.", admin);
         foreach (var file in Files.FilesIn(place))
             if (Mine(Path.GetFileName(file)))
-                Add(starts ? LeftoverKind.StartupEntry : LeftoverKind.File, file, Confidence.Sure, "It has the identifier of the app, which no other app has.", admin);
+                Add(starts ? LeftoverKind.StartupEntry : LeftoverKind.File, file, Most(Confidence.Sure), "It has the identifier of the app, which no other app has.", admin);
     }
 
     /// <summary>"~/Library/Caches/com.foo.*" as the paths that are there. Only the last part may have a star.</summary>
@@ -452,6 +506,16 @@ public sealed class LeftoverFinder(Computer computer, Footprint footprint, IRead
         string home = _paths.Home;
         switch (_app.Source)
         {
+            case AppSource.Gone when _app.Location is { } lost:
+                foreach (var (folder, starts) in new[] { (Path.Combine(_paths.DataHome, "applications"), false), (Path.Combine(_paths.ConfigHome, "autostart"), true) })
+                    foreach (var file in Files.FilesIn(folder))
+                        if (file.EndsWith(".desktop", StringComparison.Ordinal) && DesktopEntry.Read(file)?.ProgramPath == lost)
+                            Add(starts ? LeftoverKind.StartupEntry : LeftoverKind.Shortcut, file, Confidence.Sure, "It opens an app that is gone.");
+                break;
+            case AppSource.Gone when _app.SystemName is { } id:
+                Add(LeftoverKind.Folder, Path.Combine(home, ".var", "app", id), Confidence.Likely, "Flatpak kept the data of this app in it, and the app is not installed.");
+                Add(LeftoverKind.Folder, Path.Combine(home, "snap", id), Confidence.Likely, "Snap kept the data of this app in it, and the app is not installed.");
+                return;
             case AppSource.Flatpak:
                 if (!others.Any(other => other.Source == AppSource.Flatpak && other.SystemName == _app.SystemName))
                     Add(LeftoverKind.Folder, Path.Combine(home, ".var", "app", _app.SystemName!), Confidence.Sure, "Flatpak keeps the data of this app in it.");
@@ -462,7 +526,7 @@ public sealed class LeftoverFinder(Computer computer, Footprint footprint, IRead
             case AppSource.AppImage:
                 Add(LeftoverKind.File, _app.Location!, Confidence.Sure, "It is the app itself.");
                 foreach (var file in Files.FilesIn(Path.Combine(_paths.DataHome, "applications")))
-                    if (file.EndsWith(".desktop", StringComparison.Ordinal) && DesktopEntry.Read(file)?.Program == _app.Location)
+                    if (file.EndsWith(".desktop", StringComparison.Ordinal) && DesktopEntry.Read(file)?.ProgramPath == _app.Location)
                         Add(LeftoverKind.Shortcut, file, Confidence.Sure, "It opens the app from the menu.");
                 break;
             case AppSource.Package when _app.Manager == "apt":

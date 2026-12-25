@@ -51,6 +51,9 @@ public sealed record DesktopEntry(string Path, string Name, string? Exec, string
         }
     }
 
+    /// <summary>The same as a full path, or null for a name that is looked for in PATH.</summary>
+    public string? ProgramPath => Program is { } program && System.IO.Path.IsPathFullyQualified(program) ? System.IO.Path.GetFullPath(program) : null;
+
     public static IEnumerable<string> Words(string command)
     {
         var word = new System.Text.StringBuilder();

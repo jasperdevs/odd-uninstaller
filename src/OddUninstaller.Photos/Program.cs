@@ -98,6 +98,14 @@ async Task TakeAll()
     await Take(window, "selected");
     foreach (int i in (int[])[2, 4])
         window.List.Tick(window.Apps[i].Id, false);
+    _ = window.ShowDetailsAsync(window.Apps.Single(one => one.Name == "Inkwell"));
+    await Until(() => Shows(window, "Nothing is removed yet"));
+    await Take(window, "details");
+    window.LeftoversTab.IsChecked = true;
+    await Take(window, "leftovers-page");
+    _ = window.LookForGoneAsync(null);
+    await Until(() => Shows(window, "selected"));
+    await Take(window, "gone");
     window.SettingsTab.IsChecked = true;
     await Take(window, "settings");
     var first = All<Wpf.Ui.Controls.ToggleSwitch>(window).First(one => one.IsVisible);

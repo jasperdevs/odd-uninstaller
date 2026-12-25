@@ -16,7 +16,11 @@ public partial class App
 
     static partial void OnSetup(Velopack.VelopackApp setup) => setup
         .OnAfterInstallFastCallback(_ => OddUninstaller.Services.TerminalCommand.Try(on: true))
-        .OnBeforeUninstallFastCallback(_ => OddUninstaller.Services.TerminalCommand.Try(on: false));
+        .OnBeforeUninstallFastCallback(_ =>
+        {
+            OddUninstaller.Services.TerminalCommand.Try(on: false);
+            OddUninstaller.Services.FileMenu.Leave();
+        });
 
     static partial void FindStore(ref OddUninstaller.Engine.Windows.IStoreApps? store) => store = new OddUninstaller.Services.StoreApps();
 }

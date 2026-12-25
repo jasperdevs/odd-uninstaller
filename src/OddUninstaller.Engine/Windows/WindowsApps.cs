@@ -10,6 +10,9 @@ public interface IStoreApps
     Task<UninstallOutcome> RemoveAsync(string packageFullName, CancellationToken stop);
 }
 
+/// <summary>A program that Windows does not list, with the name and the key of the one it is a part of.</summary>
+public sealed record HiddenProgram(InstalledApp App, string? ParentName, string? ParentKey);
+
 /// <summary>The list of what is installed on Windows.</summary>
 public sealed class WindowsApps(Computer computer, IStoreApps? store) : IAppSource
 {
@@ -19,11 +22,10 @@ public sealed class WindowsApps(Computer computer, IStoreApps? store) : IAppSour
 
     public Task<IReadOnlyList<InstalledApp>> ListAsync(CancellationToken stop) => Task.Run<IReadOnlyList<InstalledApp>>(() =>
     {
-        var used = LastUsed();
-        var apps = Programs(used);
+        var fromStore = store is null ? null : Task.Run(store.List, stop);
+        var apps = Programs(LastUsed());
+        apps.AddRange(fromStore?.GetAwaiter().GetResult() ?? []);
         stop.ThrowIfCancellationRequested();
-        if (store is not null)
-            apps.AddRange(store.List());
         apps.AddRange(Scoop());
         return apps;
     }, stop);
@@ -43,23 +45,28 @@ public sealed class WindowsApps(Computer computer, IStoreApps? store) : IAppSour
     /// What Windows does not show in its list either: parts of other programs, and what its maker hides. They are never
     /// offered, but their folders are not the leftovers of another app.
     /// </summary>
-    /// <param name="app">Its own parts are left out.</param>
-    public IReadOnlyList<InstalledApp> HiddenBeside(InstalledApp app)
+    public IReadOnlyList<HiddenProgram> Hidden()
     {
-        var hidden = new List<InstalledApp>();
+        var hidden = new List<HiddenProgram>();
         foreach (var root in Roots)
             foreach (var name in _registry.SubKeys(root))
             {
                 string key = root + "\\" + name;
-                if (key.Equals(app.RegistryKey, StringComparison.OrdinalIgnoreCase) || _registry.Text(key, "DisplayName")?.Trim() is not { Length: > 0 } called || !IsHidden(key, name, _registry.Text(key, "UninstallString"), _registry.Text(key, "QuietUninstallString")))
-                    continue;
-                if (Names.AppKey(called) == Names.AppKey(app.Name) || _registry.Text(key, "ParentDisplayName") is { } parent && Names.Same(parent, app.Name) || app.SystemName is not null && app.SystemName.Equals(_registry.Text(key, "ParentKeyName"), StringComparison.OrdinalIgnoreCase))
+                if (_registry.Text(key, "DisplayName")?.Trim() is not { Length: > 0 } || !IsHidden(key, name, _registry.Text(key, "UninstallString"), _registry.Text(key, "QuietUninstallString")))
                     continue;
                 if (Read(key, name, [], alsoHidden: true) is { } found)
-                    hidden.Add(found);
+                    hidden.Add(new HiddenProgram(found, _registry.Text(key, "ParentDisplayName"), _registry.Text(key, "ParentKeyName")));
             }
 
         return hidden;
+    }
+
+    /// <summary>All of them but the app itself and its own parts.</summary>
+    public static IEnumerable<InstalledApp> Beside(InstalledApp app, IReadOnlyList<HiddenProgram> hidden)
+    {
+        string own = Names.AppKey(app.Name);
+        return hidden.Where(one => !(app.RegistryKey is not null && app.RegistryKey.Equals(one.App.RegistryKey, StringComparison.OrdinalIgnoreCase)) && Names.AppKey(one.App.Name) != own
+            && !(one.ParentName is not null && Names.Same(one.ParentName, app.Name)) && !(app.SystemName is not null && app.SystemName.Equals(one.ParentKey, StringComparison.OrdinalIgnoreCase))).Select(one => one.App);
     }
 
     private InstalledApp? Read(string key, string keyName, Dictionary<string, DateTime> used, bool alsoHidden = false)
@@ -92,11 +99,23 @@ public sealed class WindowsApps(Computer computer, IStoreApps? store) : IAppSour
             RegistryKey = key,
             UninstallCommand = command,
             QuietUninstallCommand = quiet,
+            ChangeCommand = Change(key, code),
+            Website = new[] { "URLInfoAbout", "HelpLink", "URLUpdateInfo" }.Select(value => _registry.Text(key, value)?.Trim()).FirstOrDefault(IsPage),
             MsiProductCode = code,
             NeedsAdmin = key.StartsWith("HKLM", StringComparison.OrdinalIgnoreCase),
             Programs = programs,
             ProtectedBecause = Protected(name, _registry.Text(key, "Publisher"), noRemove),
         };
+    }
+
+    private static bool IsPage(string? text) => Uri.TryCreate(text, UriKind.Absolute, out var page) && page.Scheme is "https" or "http" && page.Host.Contains('.');
+
+    /// <summary>What Windows runs for Modify. An installer of Windows itself can repair, too.</summary>
+    private string? Change(string key, string? code)
+    {
+        if (code is not null)
+            return _registry.Number(key, "NoModify") == 1 && _registry.Number(key, "NoRepair") == 1 ? null : "msiexec.exe /i " + code;
+        return _registry.Number(key, "NoModify") == 1 || string.IsNullOrWhiteSpace(_registry.Text(key, "ModifyPath")) ? null : _registry.Text(key, "ModifyPath");
     }
 
     private string? ProductCode(string key, string keyName, string? command) =>
