@@ -1,10 +1,8 @@
 import { useState } from "react";
+import lines from "../data/commands.json";
 import { t } from "../i18n";
 
-// From odd-suite's site. Only commands that work in the version that can be downloaded.
-const lines = ["leftovers Inkwell", "remove Inkwell 'Kiln Editor'", "undo", "list --sizes --sort size --json"];
-
-/** Commands to copy. */
+/** Commands to copy, from odd-suite's site. Only those that work in the version that can be downloaded. */
 export default function Commands() {
   const [copied, setCopied] = useState(-1);
   const copy = (line: string, n: number) => navigator.clipboard.writeText(line).then(() => { setCopied(n); setTimeout(() => setCopied(-1), 1400); }, () => {});

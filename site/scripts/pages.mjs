@@ -37,10 +37,14 @@ function asHtml(s) {
   return `<h1>OddUninstaller: ${escape(s["home.tagline"])}</h1><p>${escape(s["home.desc"])}</p>`
     + `<p>${released ? `<a href="${base}downloads/">${escape(s["home.download"])}</a>` : escape(s["home.soon"])} <a href="${repo}">GitHub</a></p>`
     + `<h2>${escape(s["home.everything"])}</h2>${list(features)}<h2>${escape(s["home.good"])}</h2>${list(facts)}`
+    + `<h3>${escape(s["speed.what"])}</h3>${list(speed.runs.map(({ name, ms }) => [name, `${(ms / 1000).toFixed(1)} s`]))}<p>${escape(s["speed.more"])} ${escape(s["speed.how"])}</p>`
+    + `<h2>${escape(s["terminal.t"])}</h2><p>${escape(s["terminal.d"])}</p>${list(commands.map((line, i) => [s[`terminal.${i + 1}`], `odduninstaller ${line}`]))}`
     + `<h2>${escape(s["home.compare"])}</h2><table>${row(["", ...apps], "th")}${comparison.map((cells) => row(cells, "td")).join("")}</table><p>${escape(s["home.compareNote"])} ${escape(s["home.compareSizes"])}</p>`
     + `<h2>${escape(s["home.questions"])}</h2>${list(questions)}`;
 }
 
+const speed = JSON.parse(await readFile(path.resolve(scriptDir, "../src/data/speed.json"), "utf8"));
+const commands = JSON.parse(await readFile(path.resolve(scriptDir, "../src/data/commands.json"), "utf8"));
 const releases = JSON.parse(await readFile(path.resolve(scriptDir, "../src/data/releases.json"), "utf8"));
 const released = releases.length > 0;
 
