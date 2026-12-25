@@ -1,0 +1,193 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using OddSnap.Services;
+using OddSnap.UI;
+using OddUninstaller.Engine;
+using OddUninstaller.Services;
+using KeyEventArgs = System.Windows.Input.KeyEventArgs;
+
+namespace OddUninstaller.UI;
+
+/// <summary>The list of everything that is installed.</summary>
+public partial class MainWindow
+{
+    private AppList _list = null!;
+    private IReadOnlyList<InstalledApp> _apps = [];
+    private bool _loaded;
+
+    internal AppList List => _list;
+    internal IReadOnlyList<InstalledApp> Apps => _apps;
+    private CancellationTokenSource? _measuring;
+    private readonly Dictionary<string, long> _measured = new(StringComparer.Ordinal);
+
+    private void SetUpApps()
+    {
+        _list = new AppList(_icons, this);
+        ListHost.Children.Add(_list);
+        _list.RemoveClicked += app => _ = StartRemovalAsync([app]);
+        _list.TicksChanged += ShowSelection;
+        FillSort();
+        SummaryText.Text = Parts.T("Looking for apps");
+    }
+
+    private void FillSort()
+    {
+        _filling++;
+        SortCombo.Items.Clear();
+        foreach (var (sort, name) in new[] { (SortBy.Name, "Name"), (SortBy.Size, "Size"), (SortBy.Installed, "Date installed"), (SortBy.LastUsed, "Last used") })
+            SortCombo.Items.Add(new ComboBoxItem { Content = Parts.T(name), Tag = sort });
+        SortCombo.SelectedIndex = (int)_settings.Sort;
+        _filling--;
+    }
+
+    /// <summary>Reads the list. Everything stays usable while it does.</summary>
+    internal async Task LoadAppsAsync(IReadOnlyList<string> dropped)
+    {
+        try
+        {
+            var apps = await Task.Run(() => _engine.ListAsync(_closing.Token));
+            _apps = [.. apps.Select(app => app.SizeBytes is null && _measured.TryGetValue(app.Id, out long size) ? app with { SizeBytes = size } : app)];
+            _loaded = true;
+            _list.KeepTicks(_apps.Select(app => app.Id));
+            FillSources();
+            ShowApps(toTop: false);
+            if (dropped.Count > 0)
+                RemoveFiles(dropped);
+            await MeasureAsync();
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            Log.Error("apps.list", ex);
+            SummaryText.Text = Parts.T("The list could not be read.") + " " + ex.Message;
+        }
+    }
+
+    /// <summary>Many apps do not say how large they are. Those are measured, one after the other, while the list is there.</summary>
+    private async Task MeasureAsync()
+    {
+        _measuring?.Cancel();
+        var stop = (_measuring = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token)).Token;
+        int since = 0;
+        foreach (var app in _apps.Where(app => app.SizeBytes is null && app.Location is not null).ToList())
+        {
+            if (await _engine.MeasureAsync(app, stop) is not { } size || stop.IsCancellationRequested)
+                continue;
+            _measured[app.Id] = size;
+            _apps = [.. _apps.Select(one => one.Id == app.Id ? one with { SizeBytes = size } : one)];
+            // Not after each of them, or a list sorted by size would never stand still.
+            if (++since % 25 == 0)
+                ShowApps(toTop: false);
+        }
+
+        if (since > 0)
+            ShowApps(toTop: false);
+    }
+
+    private void FillSources()
+    {
+        var sources = _apps.Select(app => Parts.Name(app.Source)).Distinct().OrderBy(name => name, StringComparer.CurrentCulture).ToList();
+        string? chosen = SourceCombo.SelectedIndex > 0 ? (SourceCombo.SelectedItem as ComboBoxItem)?.Tag as string : null;
+        _filling++;
+        SourceCombo.Items.Clear();
+        SourceCombo.Items.Add(new ComboBoxItem { Content = Parts.T("All apps") });
+        foreach (var name in sources)
+            SourceCombo.Items.Add(new ComboBoxItem { Content = name, Tag = name });
+        SourceCombo.SelectedIndex = chosen is null ? 0 : sources.IndexOf(chosen) + 1;
+        SourceCombo.Visibility = sources.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        _filling--;
+    }
+
+    /// <summary>What is searched for and chosen, in the order that is chosen.</summary>
+    internal static List<InstalledApp> Pick(IEnumerable<InstalledApp> apps, string search, string? source, SortBy sort)
+    {
+        var words = search.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var picked = apps.Where(app => (source is null || Parts.Name(app.Source) == source) && words.All(word => Has(app.Name, word) || Has(app.Publisher, word) || Has(app.SystemName, word)));
+        var byName = StringComparer.CurrentCultureIgnoreCase;
+        return [.. sort switch
+        {
+            SortBy.Size => picked.OrderByDescending(app => app.SizeBytes ?? -1).ThenBy(app => app.Name, byName),
+            SortBy.Installed => picked.OrderByDescending(app => app.InstalledOn ?? DateTime.MinValue).ThenBy(app => app.Name, byName),
+            // Those that were not used for the longest time are who one is looking for. Those that nobody knows of come last.
+            SortBy.LastUsed => picked.OrderBy(app => app.LastUsed ?? DateTime.MaxValue).ThenBy(app => app.Name, byName),
+            _ => picked.OrderBy(app => app.Name, byName),
+        }];
+
+        static bool Has(string? text, string word) => text is not null && System.Globalization.CultureInfo.CurrentCulture.CompareInfo.IndexOf(text, word, System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace) >= 0;
+    }
+
+    private void ShowApps(bool toTop)
+    {
+        if (!_loaded)
+            return;
+        var picked = Pick(_apps, SearchBox.Text, (SourceCombo.SelectedItem as ComboBoxItem)?.Tag as string, _settings.Sort);
+        _list.Show(picked, toTop);
+        long size = picked.Sum(app => app.SizeBytes ?? 0);
+        string count = picked.Count == 1 ? Parts.T("1 app") : LocalizationService.Format("{0} apps", picked.Count);
+        SummaryText.Text = size > 0 ? $"{count}, {Parts.Size(size)}" : count;
+        EmptyText.Text = Parts.T(_apps.Count == 0 ? "No apps were found." : "No app has this name.");
+        EmptyText.Visibility = picked.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        ShowSelection();
+    }
+
+    /// <summary>What is ticked, at the bottom, with the button that removes it.</summary>
+    private void ShowSelection()
+    {
+        var ticked = _apps.Where(app => _list.Ticked.Contains(app.Id)).ToList();
+        SelectionBar.Visibility = ticked.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (ticked.Count == 0)
+        {
+            SelectionBar.Child = null;
+            return;
+        }
+
+        string count = ticked.Count == 1 ? Parts.T("1 app selected") : LocalizationService.Format("{0} apps selected", ticked.Count);
+        long size = ticked.Sum(app => app.SizeBytes ?? 0);
+        var about = Parts.Text(size > 0 ? $"{count}, {Parts.Size(size)}" : count, wrap: false);
+        about.VerticalAlignment = VerticalAlignment.Center;
+        var row = WindowParts.Row(8, WindowParts.InOrder(WindowParts.Answer("Clear", _list.ClearTicks), WindowParts.Answer("Remove", () => _ = StartRemovalAsync(ticked), does: true)));
+        DockPanel.SetDock(row, Dock.Right);
+        SelectionBar.Child = new DockPanel { Children = { row, about } };
+    }
+
+    private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (!IsInitialized || _list is null)
+            return;
+        if (_currentTab != AppsTab && SearchBox.Text.Length > 0)
+        {
+            Open(AppsTab);
+            SearchBox.Focus();
+        }
+
+        ShowApps(toTop: true);
+        MenuChanged();
+    }
+
+    private void SearchBox_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && SearchBox.Text.Length > 0)
+            SearchBox.Clear();
+        else if (e.Key is Key.Down or Key.Enter)
+            _list.FocusFirst();
+        else
+            return;
+        e.Handled = true;
+    }
+
+    private void SortCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_filling > 0 || _list is null || SortCombo.SelectedItem is not ComboBoxItem { Tag: SortBy sort })
+            return;
+        _settings.Sort = sort;
+        _settings.Save();
+        ShowApps(toTop: true);
+    }
+
+    private void SourceCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_filling == 0 && _list is not null)
+            ShowApps(toTop: true);
+    }
+}

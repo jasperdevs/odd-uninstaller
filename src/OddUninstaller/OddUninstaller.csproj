@@ -1,0 +1,128 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- OddUninstaller for Windows, and the source of the Linux and macOS version (../OddUninstaller.Desktop compiles these
+       files again). The look comes from OddSnap: those files are compiled from the submodule, not copied. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows10.0.19041.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <NoWarn>$(NoWarn);WPF0001;WFO0003</NoWarn>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\odduninstaller.ico</ApplicationIcon>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <AssemblyName>OddUninstaller</AssemblyName>
+    <RootNamespace>OddUninstaller</RootNamespace>
+    <Title>OddUninstaller</Title>
+    <Description>Uninstaller that removes apps and what they leave behind</Description>
+    <StartupObject>OddSnap.App</StartupObject>
+    <!-- .NET is not part of the download: setup installs it when it is missing. -->
+    <SelfContained>false</SelfContained>
+    <RollForward>Major</RollForward>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <EnableCompressionInSingleFile>false</EnableCompressionInSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <PublishReadyToRunComposite>false</PublishReadyToRunComposite>
+    <!-- Only Windows' own features are trimmed, see TrimWithoutRuntime. -->
+    <PublishTrimmed>true</PublishTrimmed>
+    <RunILLink>false</RunILLink>
+    <SuppressTrimAnalysisWarnings>true</SuppressTrimAnalysisWarnings>
+    <_SuppressWpfTrimError>true</_SuppressWpfTrimError>
+    <_SuppressWinFormsTrimError>true</_SuppressWinFormsTrimError>
+  </PropertyGroup>
+
+  <Import Project="..\Shared.props" />
+
+  <!-- From OddSnap, for Windows only. -->
+  <ItemGroup>
+    <FromOddSnap Include="$(Shared)Presentation\Theme.Windows.cs;$(Shared)Presentation\Look.Windows.cs;$(Shared)Presentation\ContrastPalette.Windows.cs;$(Shared)Presentation\FlatPopup.cs" />
+    <FromOddSnap Include="$(Shared)UI\OddSnapWindowChrome.cs;$(Shared)UI\WindowReveal.cs;$(Shared)UI\SnapLayouts.cs;$(Shared)UI\PopupWindowHelper.Windows.cs" />
+    <FromOddSnap Include="$(Shared)Helpers\UiChrome.Windows.cs" />
+    <FromOddSnap Include="$(Shared)Native\Dwm.cs;$(Shared)Native\User32.cs;$(Shared)Native\PerMonitorDpiScope.cs;$(Shared)Native\Shcore.cs" />
+    <FromOddSnap Include="$(Shared)Services\LocalizationService.Windows.cs" />
+    <FromOddSnap Include="$(Shared)App\App.Look.Windows.cs" />
+    <Compile Include="@(FromOddSnap)" Link="OddSnap\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ApplicationDefinition Remove="App.xaml" />
+    <Page Include="$(Shared)App.xaml" Link="OddSnap\App.xaml" />
+    <Page Include="$(Shared)UI\Controls\OddSnapTitleBar.xaml" Link="OddSnap\OddSnapTitleBar.xaml" />
+    <Resource Include="Assets\odduninstaller.ico" />
+    <Resource Include="Assets\*.png" />
+    <Content Include="Localization\*.json" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="OddUninstaller.Tests" />
+    <InternalsVisibleTo Include="OddUninstaller.Windows.Tests" />
+    <ProjectReference Include="..\OddUninstaller.Engine\OddUninstaller.Engine.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="WPF-UI" Version="4.3.0" />
+    <PackageReference Include="System.Text.Json" Version="9.0.10" NoWarn="NU1605" />
+    <PackageReference Include="Velopack" Version="0.0.1298" />
+  </ItemGroup>
+
+  <!-- Windows' own features are 25 MB, of which a few classes are used. .NET's own trimming wants to bring .NET along, so
+       this does it instead. After OddSnap.csproj. -->
+  <Target Name="TrimOnlyWhatIsSafe" AfterTargets="_ComputeManagedAssemblyToLink">
+    <ItemGroup>
+      <ManagedAssemblyToLink IsTrimmable="false" />
+      <ManagedAssemblyToLink Condition="'%(Filename)' == 'Microsoft.Windows.SDK.NET'" IsTrimmable="true" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="TrimWithoutRuntime" AfterTargets="ILLink" DependsOnTargets="_ComputeManagedAssemblyToLink" Condition="'$(PublishTrimmed)' == 'true' And '$(_IsPublishing)' == 'true'">
+    <PropertyGroup>
+      <TrimmedDir>$([System.IO.Path]::Combine('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)trimmed\'))</TrimmedDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <ManagedAssemblyToLink Remove="@(ResolvedFileToPublish)" Condition="'%(Filename)%(Extension)' == 'Microsoft.Windows.SDK.NET.dll'" />
+      <ManagedAssemblyToLink Include="@(ResolvedFileToPublish)" Condition="'%(Filename)%(Extension)' == 'Microsoft.Windows.SDK.NET.dll'" IsTrimmable="true" />
+      <ToTrim Include="@(ManagedAssemblyToLink)" Condition="'%(IsTrimmable)' == 'true'" />
+    </ItemGroup>
+    <RemoveDir Directories="$(TrimmedDir)" />
+    <ILLink AssemblyPaths="@(ManagedAssemblyToLink)"
+            ReferenceAssemblyPaths="@(ReferencePath)"
+            RootAssemblyNames="@(IntermediateAssembly->'%(Filename)')"
+            TrimMode="link"
+            DefaultAction="copy"
+            NoWarn="$(NoWarn)"
+            ExtraArgs="--skip-unresolved true --notrimwarn"
+            OutputDirectory="$(TrimmedDir)"
+            ToolExe="$([System.IO.Path]::GetFileName('$(DOTNET_HOST_PATH)'))"
+            ToolPath="$([System.IO.Path]::GetDirectoryName('$(DOTNET_HOST_PATH)'))" />
+    <ItemGroup>
+      <Trimmed Include="@(ToTrim->'$(TrimmedDir)%(Filename)%(Extension)')" />
+      <ResolvedFileToPublish Remove="@(ToTrim)" />
+      <ResolvedFileToPublish Include="@(Trimmed)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="PrecompileOnlyWhatStartsOften" BeforeTargets="PrepareReadyToRunFiles;_PrepareForReadyToRunCompilation">
+    <ItemGroup>
+      <PublishReadyToRunExclude Include="@(ResolvedFileToPublish->'%(Filename)%(Extension)')"
+                                Condition="'%(Extension)' == '.dll' And !$([System.Text.RegularExpressions.Regex]::IsMatch('%(Filename)', '^(OddUninstaller.*|Wpf\.Ui.*|WinRT\.Runtime)$'))" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Asking for trimming also turns off parts of .NET that are needed, like COM. They stay as they are in any other app. -->
+  <Target Name="KeepRuntimeFeatures" BeforeTargets="GenerateBuildRuntimeConfigurationFiles;GeneratePublishRuntimeConfigurationFile;PrepareForILLink" Condition="'$(PublishTrimmed)' == 'true'">
+    <ItemGroup>
+      <_WantedRuntimeOption Include="@(RuntimeHostConfigurationOption)" Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(Identity)', '^(System\.GC\.|System\.Runtime\.TieredCompilation|CSWINRT_|Microsoft\.Windows\.|System\.Runtime\.Serialization\.EnableUnsafeBinaryFormatterSerialization|System\.Reflection\.Metadata|System\.Reflection\.NullabilityInfo)'))" />
+      <RuntimeHostConfigurationOption Remove="@(RuntimeHostConfigurationOption)" />
+      <RuntimeHostConfigurationOption Include="@(_WantedRuntimeOption)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

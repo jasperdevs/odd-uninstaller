@@ -1,0 +1,79 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- OddUninstaller for Linux and macOS. The code is that of ../OddUninstaller, compiled here against OddSnap's toolkit
+       instead of WPF. What a system does differently comes from OddSnap's own Linux and macOS parts in the submodule. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>OddUninstaller</RootNamespace>
+    <AssemblyName>OddUninstaller</AssemblyName>
+    <RuntimeIdentifiers>linux-x64;linux-arm64;osx-x64;osx-arm64;win-x64</RuntimeIdentifiers>
+    <RollForward>Major</RollForward>
+    <Own>..\OddUninstaller\</Own>
+    <PublishReadyToRun Condition="'$(Configuration)' == 'Release' And '$(RuntimeIdentifier)' != ''">true</PublishReadyToRun>
+    <NoWarn>$(NoWarn);CS0436</NoWarn>
+  </PropertyGroup>
+
+  <Import Project="..\Shared.props" />
+
+  <ItemGroup>
+    <!-- OddUninstaller itself. Files that end in .Windows.cs are for Windows only, and have a counterpart here. -->
+    <Compile Include="$(Own)**\*.cs" Exclude="$(Own)**\*.Windows.cs;$(Own)bin\**;$(Own)obj\**" Link="App\%(RecursiveDir)%(Filename)%(Extension)" />
+
+    <!-- From OddSnap, for Linux and macOS only. -->
+    <FromOddSnap Include="$(SharedDesktop)Presentation\*.cs;$(SharedDesktop)UI\OddSnapWindowChrome.cs;$(SharedDesktop)UI\ButtonBorder.Desktop.cs" />
+    <FromOddSnap Include="$(SharedDesktop)Platform\**\*.cs" Exclude="$(SharedDesktop)Platform\Linux\PulseSound.cs;$(SharedDesktop)Platform\Mac\MacDesktopSound.cs;$(SharedDesktop)Platform\Mac\MacSound.cs;$(SharedDesktop)Platform\Mac\MacTextReader.cs" />
+    <FromOddSnap Include="$(SharedDesktop)Native\*.cs;$(SharedDesktop)Helpers\HelperParts.cs" />
+    <FromOddSnap Include="$(SharedDesktop)Services\LocalizationService.Desktop.cs" />
+    <Compile Include="@(FromOddSnap)" Link="OddSnap\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="OddUninstaller.Desktop.Tests" />
+  </ItemGroup>
+
+  <!-- The windows are the same .xaml files as on Windows. -->
+  <ItemGroup>
+    <Xaml Include="$(Shared)App.xaml;$(Shared)UI\Controls\OddSnapTitleBar.xaml;$(Own)UI\**\*.xaml" />
+    <AdditionalFiles Include="@(Xaml)" />
+    <EmbeddedResource Include="@(Xaml)" LogicalName="Xaml/%(Filename)%(Extension)" />
+    <ProjectReference Include="..\OddUninstaller.Generator\OddUninstaller.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="$(Own)Assets\*.png;$(Own)Assets\*.ico" LogicalName="Assets/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(SharedDesktop)Localization\*.json" LogicalName="Localization/%(Filename)%(Extension)" />
+    <Content Include="$(Own)Localization\*.json" Link="Localization\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <Target Name="PrecompileOnlyWhatStartsOften" BeforeTargets="PrepareReadyToRunFiles;_PrepareForReadyToRunCompilation">
+    <ItemGroup>
+      <PublishReadyToRunExclude Include="@(ResolvedFileToPublish->'%(Filename)%(Extension)')"
+                                Condition="'%(Extension)' == '.dll' And !$([System.Text.RegularExpressions.Regex]::IsMatch('%(Filename)', '^(OddUninstaller.*|Avalonia\.(Base|Controls|Skia|HarfBuzz|OpenGL|X11|FreeDesktop.*|Native|Metal|MicroCom)|MicroCom\.Runtime|SkiaSharp.*|HarfBuzzSharp|Tmds\.DBus\.Protocol)$'))" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Only what the app uses is part of the download: no parts for debuggers, and nothing for other systems. -->
+  <Target Name="DropUnusedFiles" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(RuntimeIdentifier)' != '' And !$(RuntimeIdentifier.StartsWith('win'))">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pdb'" />
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="$(RuntimeIdentifier.StartsWith('osx')) And ('%(Filename)' == 'Avalonia.X11' Or '%(Filename)' == 'Avalonia.FreeDesktop' Or '%(Filename)' == 'Avalonia.FreeDesktop.AtSpi')" />
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="$(RuntimeIdentifier.StartsWith('linux')) And '%(Filename)' == 'Avalonia.Native'" />
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Filename)' == 'libmscordbi' Or '%(Filename)' == 'libmscordaccore' Or '%(Filename)' == 'libclrgcexp' Or '%(Filename)' == 'createdump' Or '%(Filename)' == 'Microsoft.VisualBasic.Core' Or '%(Filename)' == 'Microsoft.VisualBasic'" />
+    </ItemGroup>
+  </Target>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OddUninstaller.Toolkit\OddUninstaller.Toolkit.csproj" />
+    <ProjectReference Include="..\OddUninstaller.Engine\OddUninstaller.Engine.csproj" />
+    <PackageReference Include="Avalonia.Native" Version="12.2.2" />
+    <PackageReference Include="Avalonia.X11" Version="12.2.2" />
+    <PackageReference Include="Tmds.DBus.Protocol" Version="0.94.1" />
+    <PackageReference Include="System.Text.Json" Version="9.0.10" NoWarn="NU1605" />
+    <PackageReference Include="Velopack" Version="0.0.1298" />
+  </ItemGroup>
+
+</Project>

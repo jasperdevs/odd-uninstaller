@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The windows of the Linux and macOS version, in memory and with made-up apps. Runs on every system, and shows nothing. -->
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <RollForward>Major</RollForward>
+    <OutputType>Exe</OutputType>
+    <NoWarn>$(NoWarn);CS0436;CA1416;xUnit1051</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(OddSnap)OddSnap.Desktop.Tests\QuietDesktop.cs" Link="OddSnap\QuietDesktop.cs" />
+    <Compile Include="..\OddUninstaller.Tests\StandIn.cs;..\OddUninstaller.Tests\Demo.cs" LinkBase="Shared" />
+    <Compile Include="..\OddUninstaller.Windows.Tests\WindowTests.cs" LinkBase="Shared" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Headless" Version="12.2.2" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.13.0" />
+    <PackageReference Include="xunit.v3" Version="3.2.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <ProjectReference Include="..\OddUninstaller.Desktop\OddUninstaller.Desktop.csproj" />
+  </ItemGroup>
+
+</Project>

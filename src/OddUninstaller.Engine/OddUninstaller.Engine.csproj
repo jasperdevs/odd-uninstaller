@@ -17,6 +17,7 @@
     <InternalsVisibleTo Include="OddUninstaller" />
     <InternalsVisibleTo Include="OddUninstaller.Tests" />
     <InternalsVisibleTo Include="OddUninstaller.Desktop.Tests" />
+    <InternalsVisibleTo Include="OddUninstaller.Windows.Tests" />
   </ItemGroup>
 
 </Project>

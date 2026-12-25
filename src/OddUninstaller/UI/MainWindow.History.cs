@@ -1,0 +1,128 @@
+using System.Globalization;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using OddSnap.Services;
+using OddSnap.UI;
+using OddUninstaller.Engine;
+using Button = Wpf.Ui.Controls.Button;
+
+namespace OddUninstaller.UI;
+
+/// <summary>What was removed, with the button that puts it back.</summary>
+public partial class MainWindow
+{
+    private readonly HashSet<string> _undoing = [];
+    private readonly Dictionary<string, string> _undoResults = [];
+    private readonly HashSet<string> _unfolded = [];
+
+    private void FillHistory()
+    {
+        HistoryList.Children.Clear();
+        var entries = _engine.History.Load();
+        if (entries.Count == 0)
+        {
+            HistoryList.Children.Add(Parts.Text(Parts.T("Nothing was removed yet. What you remove is listed here, and can be put back from here."), quiet: true));
+            return;
+        }
+
+        DateTime now = _list.Now;
+        foreach (var entry in entries)
+            HistoryList.Children.Add(HistoryCard(entry, now));
+        var hint = Parts.Text(Parts.T(Parts.SeparateRows ? "Folders and files can be put back as long as they are in the Recycle Bin. Forgetting an entry leaves them there." : "Folders and files can be put back as long as they are in the Trash. Forgetting an entry leaves them there."), Sizes.SmallText, quiet: true);
+        hint.Margin = new Thickness(0, 12, 0, 0);
+        HistoryList.Children.Add(hint);
+    }
+
+    private UIElement HistoryCard(HistoryEntry entry, DateTime now)
+    {
+        var removed = entry.Items.Where(item => item.Error is null).ToList();
+        string things = removed.Count switch { 0 => "", 1 => Parts.T("1 leftover"), _ => LocalizationService.Format("{0} leftovers", removed.Count) };
+        string when = Parts.Day(entry.When, now) + " " + entry.When.ToString("t", CultureInfo.CurrentCulture);
+        var about = new TextBlock { Text = string.Join("  ·  ", new[] { entry.Version, when, things, removed.Count > 0 && removed.All(item => item.Restored) ? Parts.T("Put back") : null }.Where(part => !string.IsNullOrEmpty(part))) };
+        AutomationProperties.SetLiveSetting(about, AutomationLiveSetting.Polite);
+        if (_undoing.Contains(entry.Id))
+            about.Text = Parts.T("Putting it back");
+        else if (_undoResults.TryGetValue(entry.Id, out var result))
+            about.Text += "\n" + result;
+
+        var buttons = new List<UIElement>();
+        if (UninstallEngine.CanUndo(entry))
+        {
+            var back = WindowParts.Answer("Put back", () => _ = UndoAsync(entry));
+            back.IsEnabled = !_undoing.Contains(entry.Id);
+            AutomationProperties.SetName(back, $"{Parts.T("Put back")} {entry.AppName}");
+            buttons.Add(back);
+        }
+
+        bool open = _unfolded.Contains(entry.Id);
+        if (entry.Items.Count > 0)
+        {
+            Button more = null!;
+            more = Parts.IconButton("\uE70D", open ? "Hide details" : "Show details", () =>
+            {
+                if (!_unfolded.Remove(entry.Id))
+                    _unfolded.Add(entry.Id);
+                FillHistory();
+            });
+            if (open)
+                more.RenderTransform = new System.Windows.Media.ScaleTransform(1, -1, 16, 16);
+            buttons.Add(more);
+        }
+
+        buttons.Add(Parts.IconButton("\uE711", "Forget this entry", () =>
+        {
+            if (UninstallEngine.CanUndo(entry) && !Ask(LocalizationService.Format("Forget {0}?", entry.AppName), "It can't be put back from here after that. Registry keys and services are lost, because their backup goes too.", "Forget"))
+                return;
+            _engine.History.Forget(entry);
+            FillHistory();
+        }));
+        var card = Parts.Card(this, entry.Items.Count > 0 && removed.Count > 0 && removed.All(item => item.Restored) ? "\uE777" : "\uE74D", entry.AppName, null, WindowParts.Row(8, [.. buttons]), about);
+        if (!open)
+            return card;
+
+        var list = new StackPanel { Margin = new Thickness(44, 0, 16, 8) };
+        foreach (var item in entry.Items)
+        {
+            var path = Parts.Text(ShortPath(item.Path), Sizes.SmallText);
+            LocalizationService.SetIsLeftToRight(path, true);
+            path.Margin = new Thickness(0, 6, 0, 0);
+            list.Children.Add(path);
+            list.Children.Add(Parts.Text($"{Kind(item.Kind)}. {(item.Error is { } error ? Parts.T(error) : Parts.T(item.Restored ? "Put back" : UninstallEngine.CanUndo(item) ? "Can be put back" : "Can't be put back"))}", Sizes.SmallText, quiet: true));
+        }
+
+        var row = card.Child!;
+        card.Child = null;
+        card.Child = new StackPanel { Children = { row, list } };
+        return card;
+    }
+
+    private async Task UndoAsync(HistoryEntry entry)
+    {
+        if (!_undoing.Add(entry.Id))
+            return;
+        _undoResults.Remove(entry.Id);
+        ShowHistoryIfOpen();
+        try
+        {
+            var failed = await Task.Run(() => _engine.UndoAsync(entry));
+            if (failed.Count > 0)
+                _undoResults[entry.Id] = LocalizationService.Format("{0} could not be put back.", failed.Count) + " " + Parts.T(failed[0].Error ?? "");
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            Services.Log.Error("history.undo", ex);
+            _undoResults[entry.Id] = ex.Message;
+        }
+
+        _undoing.Remove(entry.Id);
+        ShowHistoryIfOpen();
+        await LoadAppsAsync([]);
+    }
+
+    private void ShowHistoryIfOpen()
+    {
+        if (_currentTab == HistoryTab)
+            FillHistory();
+    }
+}

@@ -16,7 +16,7 @@ internal sealed class StandIn : IDisposable
     public FolderTrash Trash { get; }
     public List<RunningProgram> Running { get; } = [];
 
-    public StandIn(SystemKind kind)
+    public StandIn(SystemKind kind, DateTime? now = null)
     {
         // macOS has its temporary folder behind a link.
         Folder = Files.RealParent(Folder)!;
@@ -33,7 +33,7 @@ internal sealed class StandIn : IDisposable
             }
             : new SystemPaths { Kind = kind, Home = home, Root = Folder, Data = Path.Combine(home, kind == SystemKind.Mac ? "Library/Application Support/OddUninstaller" : ".local/share/OddUninstaller") };
         Trash = new FolderTrash(Path.Combine(Folder, "trash"));
-        Computer = new Computer { Paths = Paths, Registry = Registry, Commands = Commands, Trash = Trash, Runner = Runner, IsAdmin = () => false, RunningPrograms = () => Running };
+        Computer = new Computer { Paths = Paths, Registry = Registry, Commands = Commands, Trash = Trash, Runner = Runner, IsAdmin = () => false, RunningPrograms = () => Running, Now = () => now ?? DateTime.Now };
         Elevation = new FakeElevation(this);
         Engine = new UninstallEngine(Computer, null, Elevation);
     }

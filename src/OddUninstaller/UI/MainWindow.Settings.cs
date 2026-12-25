@@ -1,0 +1,220 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using OddSnap.Services;
+using OddSnap.UI;
+using OddUninstaller.Services;
+using ComboBox = System.Windows.Controls.ComboBox;
+using ToggleSwitch = Wpf.Ui.Controls.ToggleSwitch;
+
+namespace OddUninstaller.UI;
+
+/// <summary>Settings, what the app is, and its updates.</summary>
+public partial class MainWindow
+{
+    private ToggleSwitch Switch(bool on, Action<bool> changed)
+    {
+        var toggle = new ToggleSwitch { IsChecked = on };
+        toggle.Checked += (_, _) => Changed(true);
+        toggle.Unchecked += (_, _) => Changed(false);
+        return toggle;
+
+        void Changed(bool value)
+        {
+            changed(value);
+            _settings.Save();
+        }
+    }
+
+    private void FillSettings()
+    {
+        SettingsList.Children.Clear();
+        SettingsList.Children.Add(WindowParts.Heading("Removing", first: true));
+        SettingsList.Children.Add(Parts.Card(this, "\uE74F", Parts.T("Quiet uninstallers"), Parts.T("Uninstallers that can work without questions are told to. When you remove several apps at once, they always are."), Switch(_settings.QuietUninstallers, on => _settings.QuietUninstallers = on)));
+
+        SettingsList.Children.Add(WindowParts.Heading("Appearance"));
+        var languages = LanguagesInTheApp();
+        if (languages.Count > 1)
+        {
+            var language = new ComboBox { MinWidth = 180 };
+            language.Items.Add(new ComboBoxItem { Content = Parts.T("As in the system"), Tag = "auto" });
+            foreach (var (code, name) in languages)
+                language.Items.Add(new ComboBoxItem { Content = name, Tag = code });
+            language.SelectedIndex = Math.Max(0, languages.FindIndex(one => one.Code == _settings.Language) + 1);
+            language.SelectionChanged += (_, _) =>
+            {
+                if (language.SelectedItem is ComboBoxItem { Tag: string code })
+                    UseLanguage(code);
+            };
+            SettingsList.Children.Add(Parts.Card(this, "\uF2B7", Parts.T("Language"), null, language));
+        }
+
+        var scales = new ComboBox { MinWidth = 100 };
+        double[] sizes = [0.8, 0.9, 1, 1.1, 1.25, 1.4];
+        foreach (var size in sizes)
+            scales.Items.Add(new ComboBoxItem { Content = size.ToString("P0", CultureInfo.CurrentCulture), Tag = size });
+        scales.SelectedIndex = Array.FindIndex(sizes, size => Math.Abs(size - UiScale.Current) < 0.01);
+        scales.SelectionChanged += (_, _) =>
+        {
+            if (scales.SelectedItem is not ComboBoxItem { Tag: double size })
+                return;
+            _settings.UiScale = size;
+            _settings.Save();
+            UiScale.Set(size);
+        };
+        SettingsList.Children.Add(Parts.Card(this, "\uE8D2", Parts.T("Size of the interface"), Parts.T("How large text and buttons are, on top of the setting of the system."), scales));
+        SettingsList.Children.Add(Parts.Card(this, "\uE945", Parts.T("No animations"), Parts.T("Pages and menus are there at once."), Switch(_settings.DisableAnimations, on => Motion.Disabled = _settings.DisableAnimations = on)));
+
+        SettingsList.Children.Add(WindowParts.Heading("Updates"));
+        SettingsList.Children.Add(Parts.Card(this, "\uE895", Parts.T("Look for updates"), Parts.T("Asks GitHub for the number of the newest version when the app opens. Nothing else is sent."), Switch(_settings.CheckForUpdates, on => _settings.CheckForUpdates = on)));
+        SettingsList.Children.Add(Parts.Card(this, "\uE789", Parts.T("Show what is new"), Parts.T("After an update, once."), Switch(_settings.ShowNewsAfterUpdate, on => _settings.ShowNewsAfterUpdate = on)));
+    }
+
+    /// <summary>English, and every language that has a file.</summary>
+    private static List<(string Code, string Name)> LanguagesInTheApp() => [.. LocalizationService.Languages
+        .Where(one => LocalizationService.HasInterfaceTranslations(one.Code)).Select(one => (one.Code, one.NativeName))];
+
+    private void UseLanguage(string code)
+    {
+        _settings.Language = code;
+        _settings.Save();
+        LocalizationService.ApplyCurrentCulture(code);
+        LocalizationService.ApplyTo(this, code);
+        FillSort();
+        FillSources();
+        ShowApps(toTop: false);
+        // The combo box that was just used is on this page.
+        Dispatcher.BeginInvoke(() => ShowPage(forward: true));
+    }
+
+    // About
+
+    private string? _newer;
+    private readonly TextBlock _updateLine = new() { Text = "" };
+    private bool _updating;
+
+    private void FillAbout()
+    {
+        AboutList.Children.Clear();
+        var logo = new System.Windows.Controls.Image { Source = Parts.Logo, Width = 56, Height = 56, HorizontalAlignment = System.Windows.HorizontalAlignment.Left };
+        var name = new TextBlock { Text = "OddUninstaller", FontSize = Sizes.Subtitle, FontWeight = FontWeights.SemiBold };
+        var head = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 16), Children = { logo, new StackPanel { Margin = new Thickness(16, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Children = { name, Parts.Text(Parts.T("Removes apps, and what they leave behind."), quiet: true) } } } };
+        AboutList.Children.Add(head);
+
+        var button = _newer is null ? WindowParts.Answer("Look for updates", () => _ = CheckForUpdatesAsync(said: true)) : Updates.CanInstall ? WindowParts.Answer("Update", () => _ = UpdateAsync(), does: true) : WindowParts.Answer("Open the website", () => OpenLink(Updates.Website), does: true);
+        button.IsEnabled = !_updating;
+        // The line stays the same one, so that it can say how far the update is.
+        (_updateLine.Parent as System.Windows.Controls.Panel)?.Children.Remove(_updateLine);
+        AutomationProperties.SetLiveSetting(_updateLine, AutomationLiveSetting.Polite);
+        if (_updateLine.Text.Length == 0)
+            _updateLine.Text = LocalizationService.Format("Version {0}", Updates.Version);
+        AboutList.Children.Add(Parts.Card(this, "\uE895", Parts.T(_newer is null ? "Updates" : "There is a newer version"), null, button, _updateLine));
+
+        AboutList.Children.Add(Link("\uE774", "Website", Updates.Website));
+        AboutList.Children.Add(Link("\uE943", "Source code", Updates.Repository));
+        AboutList.Children.Add(Link("\uEBE8", "Report a problem", Updates.Issues));
+        AboutList.Children.Add(Parts.Card(this, "\uE838", Parts.T("Data folder"), AppPaths.Data, WindowParts.Answer("Open", OpenDataFolder)));
+        var license = Parts.Text(Parts.T("Free software under the GNU General Public License, version 3. It comes without any warranty."), Sizes.SmallText, quiet: true);
+        license.Margin = new Thickness(0, 12, 0, 0);
+        AboutList.Children.Add(license);
+    }
+
+    private Border Link(string glyph, string title, string address) => Parts.Card(this, glyph == "\uE774" ? "\uE8A7" : glyph, Parts.T(title), address.Replace("https://", "").TrimEnd('/'), WindowParts.Answer("Open", () => OpenLink(address)));
+
+    private static void OpenLink(string address)
+    {
+        try
+        {
+            using var started = Process.Start(new ProcessStartInfo(address) { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            Log.Error("link", ex);
+        }
+    }
+
+    private static void OpenDataFolder()
+    {
+        System.IO.Directory.CreateDirectory(AppPaths.Data);
+        OpenLink(AppPaths.Data);
+    }
+
+    // News
+
+    private async Task LookForNewsAsync()
+    {
+        if (_settings.CheckForUpdates)
+            await CheckForUpdatesAsync(said: false);
+        if (_settings.IsNew)
+        {
+            // Nobody updated: they are here for the first time.
+            _settings.LastNewsSeen = Updates.Version;
+            _settings.Save();
+        }
+        else if (_settings.LastNewsSeen != Updates.Version && _settings.ShowNewsAfterUpdate)
+            await ShowNewsAsync();
+    }
+
+    private async Task ShowNewsAsync()
+    {
+        try
+        {
+            if (await Updates.NotesAsync(_closing.Token) is not { Length: > 0 } notes)
+                return;
+            _settings.LastNewsSeen = Updates.Version;
+            _settings.Save();
+            NewsWindow.Show(this, notes);
+        }
+        catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or TaskCanceledException or System.IO.IOException)
+        {
+            // Next time, when there is a network.
+        }
+    }
+
+    private async Task CheckForUpdatesAsync(bool said)
+    {
+        try
+        {
+            if (said)
+                _updateLine.Text = Parts.T("Looking for updates");
+            _newer = await Updates.CheckAsync(_closing.Token);
+            _updateLine.Text = _newer is null ? LocalizationService.Format("Version {0}", Updates.Version) + (said ? ". " + Parts.T("This is the newest one.") : "") : LocalizationService.Format("Version {0} is here. This is {1}.", _newer, Updates.Version);
+        }
+        catch (Exception ex)
+        {
+            // Velopack throws many kinds, and none of them may matter to somebody who only wants to remove an app.
+            Log.Write("INFO", "updates.check", ex.Message, null);
+            if (said)
+                _updateLine.Text = Parts.T("It could not look for updates.") + " " + ex.Message;
+        }
+
+        // A dot would need explaining. The entry in the menu says it.
+        AboutTab.Content = Parts.T(_newer is null ? "About" : "Update available");
+        if (_currentTab == AboutTab)
+            ShowPage(forward: true);
+        MenuChanged();
+    }
+
+    private async Task UpdateAsync()
+    {
+        if (_updating || _removal is not null)
+            return;
+        _updating = true;
+        FillAbout();
+        try
+        {
+            await Updates.InstallAsync(done => Dispatcher.BeginInvoke(() => _updateLine.Text = LocalizationService.Format("Downloading, {0}%", done)), _closing.Token);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("updates.install", ex);
+            _updateLine.Text = Parts.T("The update did not work.") + " " + ex.Message;
+        }
+
+        _updating = false;
+        FillAbout();
+    }
+}

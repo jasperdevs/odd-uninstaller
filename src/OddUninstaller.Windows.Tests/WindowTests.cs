@@ -1,0 +1,205 @@
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using OddUninstaller.Engine;
+using OddUninstaller.Services;
+using OddUninstaller.UI;
+using Xunit;
+
+namespace OddUninstaller.Tests;
+
+/// <summary>
+/// Goes through the window as a person would, in every look and with made-up apps, and takes a picture of each page.
+/// The version for Linux and macOS compiles this file too.
+/// </summary>
+public class WindowTests
+{
+    private static MainWindow Open(StandIn system, SystemKind kind, bool dark, Settings? settings = null, double width = 940, double height = 680, IReadOnlyList<string>? dropped = null)
+    {
+        AppThread.UseLook(kind, dark);
+        settings ??= new Settings { CheckForUpdates = false, ShowNewsAfterUpdate = false };
+        var window = new MainWindow(system.Engine, settings, dropped ?? [], new AppIcons(System.Windows.Threading.Dispatcher.CurrentDispatcher) { Instead = app => Demo.Apps.FirstOrDefault(one => one.Name == app.Name) is { } known ? Icon(known) : null })
+        {
+            Width = width, Height = height, ShowActivated = false, ShowInTaskbar = false, ShownPath = path => Demo.Shown(system, path),
+        };
+        window.List.Now = Demo.Now;
+        window.Show();
+        Until(() => window.Apps.Count > 0);
+        AppThread.Settle();
+        return window;
+    }
+
+    /// <summary>Runs what waits on the thread of the window, until something is so.</summary>
+    private static void Until(Func<bool> so)
+    {
+        var time = Stopwatch.StartNew();
+        while (!so())
+        {
+            Assert.True(time.Elapsed < TimeSpan.FromSeconds(25), "It did not happen in time.");
+            AppThread.Settle();
+            Thread.Sleep(5);
+        }
+
+        AppThread.Settle();
+    }
+
+    /// <summary>A made-up icon: a tile with one simple shape on it.</summary>
+    private static DrawingImage Icon(Demo.App app)
+    {
+        var color = Color.FromRgb((byte)(app.Color >> 16), (byte)(app.Color >> 8), (byte)app.Color);
+        int which = Demo.Apps.ToList().IndexOf(app);
+        var white = new SolidColorBrush(Colors.White);
+        var tile = new GeometryDrawing(new SolidColorBrush(color), null, new RectangleGeometry(new Rect(0, 0, 32, 32), 7, 7));
+        Geometry shape = (which % 5) switch
+        {
+            0 => new RectangleGeometry(new Rect(9, 7, 14, 18), 2, 2),
+            1 => Geometry.Parse("M7 21 L16 8 L25 21 Z"),
+            2 => new EllipseGeometry(new Point(16, 16), 8, 8),
+            3 => Geometry.Parse("M8 20 L8 12 L16 16 L24 12 L24 20 L16 24 Z"),
+            _ => Geometry.Parse("M16 7 L25 16 L16 25 L7 16 Z"),
+        };
+        return new DrawingImage(new DrawingGroup { Children = { tile, new GeometryDrawing(white, null, shape) } });
+    }
+
+    public static IEnumerable<object[]> Looks => AppThread.Looks.Select(one => new object[] { one.Look, one.Kind, one.Dark });
+
+    private static string Name(string look, bool dark, string page) => $"{look}-{(dark ? "dark" : "light")}-{page}";
+
+    private static IEnumerable<T> All<T>(DependencyObject root) where T : DependencyObject
+    {
+        if (root is T found)
+            yield return found;
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            foreach (var inner in All<T>(VisualTreeHelper.GetChild(root, i)))
+                yield return inner;
+    }
+
+    private static void Click(Window window, string text)
+    {
+        var button = All<Wpf.Ui.Controls.Button>(window).First(one => one.IsVisible && one.Content as string == text);
+        Assert.True(button.IsEnabled);
+        button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        AppThread.Settle();
+    }
+
+    private static bool Shows(Window window, string text) => All<TextBlock>(window).Any(one => one.IsVisible && one.Text.Contains(text, StringComparison.Ordinal));
+
+    [Theory, MemberData(nameof(Looks))]
+    public void RemovesAnAppAndPutsItBack(string look, SystemKind kind, bool dark) => AppThread.Run(() =>
+    {
+        using var system = Demo.Create(kind);
+        var window = Open(system, kind, dark);
+        try
+        {
+            Assert.Equal(13, window.Apps.Count);
+            Until(() => window.Apps.All(app => app.SizeBytes is not null));
+            AppThread.Save(window, Name(look, dark, "1-apps"));
+            var questions = new List<string>();
+            window.Answers = (title, _, _) => { questions.Add(title); return true; };
+            var going = window.Apps.Single(app => app.Name == "Inkwell");
+            _ = window.StartRemovalAsync([going]);
+            Until(() => Shows(window, "selected"));
+            Assert.Equal(["Remove Inkwell?"], questions);
+            AppThread.Save(window, Name(look, dark, "2-leftovers"));
+            // What only has a similar name is shown, and not ticked.
+            var boxes = All<CheckBox>(window.RemovalPage).ToList();
+            Assert.Contains(boxes, box => box.IsChecked == false);
+            Assert.All(boxes.Where(box => System.Windows.Automation.AutomationProperties.GetName(box).Contains("hemes", StringComparison.Ordinal)), box => Assert.False(box.IsChecked));
+            Click(window, "Remove");
+            Until(() => Shows(window, "Done"));
+            AppThread.Save(window, Name(look, dark, "3-done"));
+            Until(() => window.Apps.Count == 12);
+
+            Click(window, "Put it back");
+            Until(() => system.Engine.History.Load().Single().Items.Any(item => item.Restored));
+            Until(() => !Shows(window, "Putting it back"));
+            AppThread.Save(window, Name(look, dark, "4-history"));
+        }
+        finally { window.Close(); }
+    });
+
+    [Theory, MemberData(nameof(Looks))]
+    public void OtherPagesAndWidths(string look, SystemKind kind, bool dark) => AppThread.Run(() =>
+    {
+        using var system = Demo.Create(kind);
+        var window = Open(system, kind, dark);
+        try
+        {
+            window.List.Tick(window.Apps[2].Id, true);
+            window.List.Tick(window.Apps[4].Id, true);
+            AppThread.Save(window, Name(look, dark, "5-selected"));
+            window.SettingsTab.IsChecked = true;
+            AppThread.Save(window, Name(look, dark, "6-settings"));
+            window.AboutTab.IsChecked = true;
+            AppThread.Save(window, Name(look, dark, "7-about"));
+        }
+        finally { window.Close(); }
+
+        window = Open(system, kind, dark, width: 520, height: 560);
+        try
+        {
+            AppThread.Save(window, Name(look, dark, "8-narrow"));
+            window.SearchBox.Text = "zzz";
+            AppThread.Save(window, Name(look, dark, "9-nothing"));
+            Assert.True(Shows(window, "No app has this name."));
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public void ABrokenUninstallerCanBeLeftOut() => AppThread.Run(() =>
+    {
+        var (look, kind, dark) = AppThread.Looks.First();
+        if (kind != SystemKind.Windows)
+            return;
+        using var system = Demo.Create(kind);
+        system.Runner.Uninstall = (_, _) => new UninstallOutcome(true, 0, null); // says yes and does nothing
+        var window = Open(system, kind, dark);
+        try
+        {
+            window.Answers = (_, _, _) => true;
+            _ = window.StartRemovalAsync([.. window.Apps.Where(app => app.Name is "Inkwell" or "Sundial")]);
+            Until(() => Shows(window, "They are still installed"));
+            AppThread.Save(window, Name(look, dark, "10-problems"));
+            Click(window, "Remove it anyway");
+            Until(() => Shows(window, "left out"));
+            Click(window, "Continue");
+            Until(() => Shows(window, "selected"));
+            AppThread.Save(window, Name(look, dark, "11-anyway"));
+            Click(window, "Remove");
+            Until(() => Shows(window, "Done"));
+            Assert.False(Directory.Exists(system.At("Program Files/Inkwell")));
+            Assert.True(Directory.Exists(system.At("Program Files/Sundial")));
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public async Task SearchingAndSorting()
+    {
+        using var system = Demo.Create(SystemKind.Windows);
+        var apps = await system.Engine.ListAsync();
+        Assert.Equal("Driftwood", MainWindow.Pick(apps, "", null, SortBy.Size)[0].Name);
+        Assert.Equal("Fieldbook", MainWindow.Pick(apps, "", null, SortBy.Installed)[0].Name);
+        // The one nobody has touched for the longest time comes first, and one that is not known last.
+        var used = MainWindow.Pick(apps, "", null, SortBy.LastUsed);
+        Assert.Equal(("Papercut Scanner", "Lantern VPN"), (used[0].Name, used[^1].Name));
+        Assert.Equal(["Papercut Scanner"], MainWindow.Pick(apps, "imaging pap", null, SortBy.Name).Select(app => app.Name));
+    }
+
+    [Fact]
+    public void ManyAppsStaySmooth() => AppThread.Run(() =>
+    {
+        var (_, kind, dark) = AppThread.Looks.First();
+        using var system = Demo.Create(kind);
+        var window = Open(system, kind, dark);
+        try
+        {
+            window.List.Show([.. Enumerable.Range(0, 5000).Select(i => new InstalledApp { Id = "x" + i, Name = "App " + i, Source = AppSource.Program })], toTop: true);
+            AppThread.Settle();
+            Assert.InRange(All<CheckBox>(window.List).Count(), 5, 40);
+        }
+        finally { window.Close(); }
+    });
+}

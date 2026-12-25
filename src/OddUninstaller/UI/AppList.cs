@@ -1,0 +1,302 @@
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using OddSnap.Helpers;
+using OddUninstaller.Engine;
+using OddUninstaller.Services;
+using Button = Wpf.Ui.Controls.Button;
+using CheckBox = System.Windows.Controls.CheckBox;
+using HorizontalAlignment = System.Windows.HorizontalAlignment;
+using Image = System.Windows.Controls.Image;
+using KeyEventArgs = System.Windows.Input.KeyEventArgs;
+using Orientation = System.Windows.Controls.Orientation;
+
+namespace OddUninstaller.UI;
+
+/// <summary>
+/// The list of apps. Only the rows that can be seen exist, so that a computer with two thousand packages scrolls as
+/// smoothly as one with twenty.
+/// </summary>
+internal sealed class AppList : Grid
+{
+    private const double RowHeight = 64;
+    private static readonly double Gap = Parts.SeparateRows ? 4 : 0;
+    private const double ShowsSizeFrom = 440, ShowsUseFrom = 600;
+
+    private readonly ScrollViewer _scroller = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = new Thickness(24, 0, 24, 0), Focusable = false };
+    private readonly Canvas _canvas = new() { VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Stretch };
+    private readonly Border _box = new() { VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 0, 24) };
+    private readonly Dictionary<int, Row> _shown = [];
+    private readonly Stack<Row> _free = [];
+    private readonly AppIcons _icons;
+    private IReadOnlyList<InstalledApp> _apps = [];
+    private readonly HashSet<string> _ticked = new(StringComparer.Ordinal);
+
+    public event Action<InstalledApp>? RemoveClicked;
+    public event Action? TicksChanged;
+
+    public AppList(AppIcons icons, FrameworkElement window)
+    {
+        _icons = icons;
+        _box.Child = _canvas;
+        if (!Parts.SeparateRows)
+        {
+            _box.SetResourceReference(Border.BackgroundProperty, "CardBackgroundFillColorDefaultBrush");
+            _box.CornerRadius = window.TryFindResource("ControlCornerRadius") is CornerRadius corner ? corner : new CornerRadius(8);
+        }
+
+        _scroller.Content = _box;
+        Children.Add(_scroller);
+        _scroller.ScrollChanged += (_, _) => ShowRows();
+        SizeChanged += (_, _) => ShowRows();
+        _canvas.SizeChanged += (_, _) => ShowRows();
+        PreviewKeyDown += Moved;
+    }
+
+    public DateTime Now { get; set; } = DateTime.Now;
+
+    public IReadOnlyCollection<string> Ticked => _ticked;
+
+    public void Show(IReadOnlyList<InstalledApp> apps, bool toTop)
+    {
+        _apps = apps;
+        _canvas.Height = Math.Max(0, apps.Count * (RowHeight + Gap) - Gap);
+        _box.Visibility = apps.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        foreach (var row in _shown.Values)
+            Free(row);
+        _shown.Clear();
+        if (toTop)
+            _scroller.ScrollToTop();
+        ShowRows();
+    }
+
+    public void Tick(string id, bool on)
+    {
+        if (!(on ? _ticked.Add(id) : _ticked.Remove(id)))
+            return;
+        foreach (var row in _shown.Values)
+            row.ShowTick(_ticked);
+        TicksChanged?.Invoke();
+    }
+
+    public void ClearTicks()
+    {
+        _ticked.Clear();
+        foreach (var row in _shown.Values)
+            row.ShowTick(_ticked);
+        TicksChanged?.Invoke();
+    }
+
+    /// <summary>Forgets ticks of what is not installed anymore.</summary>
+    public void KeepTicks(IEnumerable<string> installed)
+    {
+        int before = _ticked.Count;
+        _ticked.IntersectWith(installed);
+        if (_ticked.Count != before)
+            TicksChanged?.Invoke();
+    }
+
+    private void Free(Row row)
+    {
+        row.App = null;
+        row.Box.Visibility = Visibility.Collapsed;
+        _free.Push(row);
+    }
+
+    private void ShowRows()
+    {
+        double width = _canvas.ActualWidth;
+        if (width <= 0 || _scroller.ActualHeight <= 0)
+            return;
+        // One more on each side, so that the keyboard finds the next one.
+        int first = Math.Max(0, (int)(_scroller.VerticalOffset / (RowHeight + Gap)) - 1);
+        int last = Math.Min(_apps.Count - 1, (int)((_scroller.VerticalOffset + _scroller.ActualHeight) / (RowHeight + Gap)) + 1);
+        foreach (var (at, row) in _shown.Where(one => one.Key < first || one.Key > last).ToList())
+        {
+            // The one with the keyboard stays, or the keyboard would be nowhere.
+            if (row.Box.IsKeyboardFocusWithin && at < _apps.Count)
+                continue;
+            _shown.Remove(at);
+            Free(row);
+        }
+
+        for (int i = first; i <= last; i++)
+        {
+            if (!_shown.TryGetValue(i, out var row))
+            {
+                if (!_free.TryPop(out row))
+                {
+                    row = new Row(this);
+                    _canvas.Children.Add(row.Box);
+                }
+
+                _shown[i] = row;
+                row.Show(_apps[i], i);
+                Canvas.SetTop(row.Box, i * (RowHeight + Gap));
+            }
+
+            row.Fit(width, i == _apps.Count - 1);
+        }
+    }
+
+    /// <summary>The arrows go through the rows, Space ticks and Delete removes.</summary>
+    private void Moved(object sender, KeyEventArgs e)
+    {
+        if (_shown.FirstOrDefault(one => one.Value.Box.IsKeyboardFocusWithin) is not { Value: { App: { } app } row, Key: var at })
+            return;
+        int page = Math.Max(1, (int)(_scroller.ActualHeight / (RowHeight + Gap)) - 1);
+        int? target = e.Key switch { Key.Down => at + 1, Key.Up => at - 1, Key.PageDown => at + page, Key.PageUp => at - page, Key.Home => 0, Key.End => _apps.Count - 1, _ => null };
+        if (target is { } next)
+            Focus(Math.Clamp(next, 0, _apps.Count - 1));
+        else if (e.Key == Key.Space && row.Box.IsKeyboardFocused && !app.IsProtected)
+            Tick(app.Id, !_ticked.Contains(app.Id));
+        else if (e.Key is Key.Delete or Key.Enter && row.Box.IsKeyboardFocused && !app.IsProtected)
+            RemoveClicked?.Invoke(app);
+        else
+            return;
+        e.Handled = true;
+    }
+
+    public void FocusFirst()
+    {
+        if (_apps.Count > 0)
+            Focus(0);
+    }
+
+    private void Focus(int index)
+    {
+        double top = index * (RowHeight + Gap);
+        if (top < _scroller.VerticalOffset)
+            _scroller.ScrollToVerticalOffset(top);
+        else if (top + RowHeight > _scroller.VerticalOffset + _scroller.ActualHeight)
+            _scroller.ScrollToVerticalOffset(top + RowHeight - _scroller.ActualHeight + 8);
+        UpdateLayout();
+        ShowRows();
+        if (_shown.TryGetValue(index, out var row))
+            row.Box.Focus();
+    }
+
+    /// <summary>One app: a tick, its icon, what it is, how large, when it was used, and the button that removes it.</summary>
+    private sealed class Row
+    {
+        private readonly AppList _list;
+        private readonly CheckBox _tick = new() { VerticalAlignment = VerticalAlignment.Center, MinWidth = 0, Width = 32, Padding = new Thickness(0), Margin = new Thickness(0, 0, 4, 0), IsTabStop = false };
+        private readonly Image _picture = new() { Width = 32, Height = 32, Stretch = Stretch.Uniform };
+        private readonly Border _letterBox = new() { Width = 32, Height = 32, CornerRadius = new CornerRadius(6) };
+        private readonly TextBlock _letter = new() { FontSize = 16, FontWeight = FontWeights.SemiBold, FontFamily = UiChrome.UiFontFamily, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        private readonly TextBlock _name = Parts.Text("", wrap: false), _about = Parts.Text("", Sizes.SmallText, quiet: true, wrap: false), _size = Parts.Text("", quiet: true, wrap: false), _used = Parts.Text("", quiet: true, wrap: false);
+        private readonly Button _remove = new() { Content = Parts.T("Remove"), MinWidth = 88, Height = Sizes.ControlHeight, FontSize = Sizes.Text, VerticalAlignment = VerticalAlignment.Center };
+        private readonly Grid _line = new();
+        private readonly Border _separator = new() { Height = 1, VerticalAlignment = VerticalAlignment.Bottom, IsHitTestVisible = false };
+        private bool _filling;
+
+        public Border Box { get; } = new() { Height = RowHeight, Focusable = true, Background = System.Windows.Media.Brushes.Transparent };
+        public InstalledApp? App { get; set; }
+
+        public Row(AppList list)
+        {
+            _list = list;
+            RenderOptions.SetBitmapScalingMode(_picture, BitmapScalingMode.HighQuality);
+            foreach (double width in new[] { 0d, 44, 1, 0, 0, 0 })
+                _line.ColumnDefinitions.Add(new ColumnDefinition { Width = width == 0 ? GridLength.Auto : width == 1 ? new GridLength(1, GridUnitType.Star) : new GridLength(width) });
+            var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0), Children = { _name, _about } };
+            _letterBox.Child = _letter;
+            _letterBox.SetResourceReference(Border.BackgroundProperty, "SubtleFillColorSecondaryBrush");
+            _letter.SetResourceReference(TextBlock.ForegroundProperty, "ThemeTextSecondaryBrush");
+            var icon = new Grid { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, Children = { _letterBox, _picture } };
+            _size.VerticalAlignment = _used.VerticalAlignment = VerticalAlignment.Center;
+            _size.TextAlignment = _used.TextAlignment = TextAlignment.Right;
+            _size.Width = 76;
+            _used.Width = 132;
+            _size.Margin = _used.Margin = new Thickness(0, 0, 16, 0);
+            UIElement[] parts = [_tick, icon, words, _used, _size, _remove];
+            for (int i = 0; i < parts.Length; i++)
+            {
+                SetColumn(parts[i], i);
+                _line.Children.Add(parts[i]);
+            }
+
+            _line.Margin = new Thickness(16, 0, 16, 0);
+            var inside = new Grid { Children = { _line } };
+            if (Parts.SeparateRows)
+            {
+                Box.SetResourceReference(Border.BackgroundProperty, "CardBackgroundFillColorDefaultBrush");
+                Box.SetResourceReference(Border.BorderBrushProperty, "CardStrokeColorDefaultBrush");
+                Box.BorderThickness = new Thickness(1);
+                Box.CornerRadius = new CornerRadius(4);
+            }
+            else
+            {
+                _separator.SetResourceReference(Border.BackgroundProperty, "ThemeSeparatorBrush");
+                inside.Children.Add(_separator);
+            }
+
+            Box.Child = inside;
+            Box.SetResourceReference(FocusVisualStyleProperty, "DefaultControlFocusVisualStyle");
+            _tick.Checked += (_, _) => Ticked(true);
+            _tick.Unchecked += (_, _) => Ticked(false);
+            _remove.Click += (_, _) => { if (App is { } app) _list.RemoveClicked?.Invoke(app); };
+            // Anywhere on the row ticks it, as in a list of files.
+            Box.MouseLeftButtonUp += (_, e) =>
+            {
+                if (App is not { IsProtected: false } app)
+                    return;
+                _list.Tick(app.Id, !_list._ticked.Contains(app.Id));
+                e.Handled = true;
+            };
+        }
+
+        private void Ticked(bool on)
+        {
+            if (!_filling && App is { } app)
+                _list.Tick(app.Id, on);
+        }
+
+        public void ShowTick(HashSet<string> ticked)
+        {
+            _filling = true;
+            _tick.IsChecked = App is { } app && ticked.Contains(app.Id);
+            _filling = false;
+        }
+
+        public void Show(InstalledApp app, int index)
+        {
+            App = app;
+            Box.Visibility = Visibility.Visible;
+            _name.Text = app.Name;
+            _about.Text = app.ProtectedBecause is { } reason ? Parts.T(reason) : string.Join("  ·  ", new[] { app.Publisher, app.Version, Parts.Day(app.InstalledOn, _list.Now) }.Where(part => !string.IsNullOrEmpty(part)));
+            _name.ToolTip = app.Location;
+            _size.Text = Parts.Size(app.SizeBytes);
+            _used.Text = Parts.Used(app.LastUsed, _list.Now);
+            _tick.IsEnabled = _remove.IsEnabled = !app.IsProtected;
+            ShowTick(_list._ticked);
+            string what = $"{app.Name}, {_about.Text}, {_size.Text}, {_used.Text}";
+            AutomationProperties.SetName(Box, what);
+            AutomationProperties.SetName(_tick, app.Name);
+            AutomationProperties.SetName(_remove, $"{Parts.T("Remove")} {app.Name}");
+            _letter.Text = app.Name.FirstOrDefault(char.IsLetterOrDigit) is var letter and not '\0' ? char.ToUpper(letter, System.Globalization.CultureInfo.CurrentCulture).ToString() : "?";
+            ShowPicture(null);
+            _list._icons.Get(app, picture =>
+            {
+                if (App?.Id == app.Id)
+                    ShowPicture(picture);
+            });
+        }
+
+        private void ShowPicture(ImageSource? picture)
+        {
+            _picture.Source = picture;
+            _letterBox.Visibility = picture is null ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        public void Fit(double width, bool last)
+        {
+            Box.Width = width;
+            _size.Visibility = width >= ShowsSizeFrom ? Visibility.Visible : Visibility.Collapsed;
+            _used.Visibility = width >= ShowsUseFrom ? Visibility.Visible : Visibility.Collapsed;
+            _separator.Visibility = last ? Visibility.Collapsed : Visibility.Visible;
+        }
+    }
+}
