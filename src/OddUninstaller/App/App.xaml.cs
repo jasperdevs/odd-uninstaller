@@ -66,13 +66,17 @@ public partial class App : Application
     /// <summary>For tests, which make the windows by themselves.</summary>
     internal bool OnlyHasResources { get; init; }
 
-    /// <summary>The look of the system. The accent comes first, because the buttons take their color from it when the look changes.</summary>
+    /// <summary>
+    /// The look of the system. Buttons that are there already take their color while it changes, when the accent is still that of
+    /// the old mode. So it is applied to them once more.
+    /// </summary>
     internal static void ApplyLook()
     {
-#if WINDOWS
-        ApplyWindowsAccent();
-#endif
         ApplyFluentControlTheme();
+#if WINDOWS
+        if (Current is { Windows.Count: > 0 })
+            ApplyFluentControlTheme();
+#endif
     }
 
     protected override void OnStartup(StartupEventArgs e)
