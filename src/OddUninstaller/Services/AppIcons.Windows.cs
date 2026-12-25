@@ -20,7 +20,7 @@ internal sealed partial class AppIcons
 
     private static partial ImageSource? Read(InstalledApp app)
     {
-        if (app.IconPath is { Length: > 0 } said)
+        if ((app.IconPath ?? OfWindowsInstaller(app.MsiProductCode)) is { Length: > 0 } said)
         {
             string text = Environment.ExpandEnvironmentVariables(said.Trim().Trim('"'));
             int index = 0, comma = text.LastIndexOf(',');
@@ -36,6 +36,25 @@ internal sealed partial class AppIcons
         return app.Location is { } folder && app.Source != AppSource.Store
             ? app.Programs.Select(name => Path.Combine(folder, name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? name : name + ".exe")).Where(File.Exists).Take(3).Select(file => Extract(file, 0)).FirstOrDefault(one => one is not null)
             : null;
+    }
+
+    /// <summary>Windows Installer keeps the icon of a product under its number, with the digits of each part turned around.</summary>
+    private static string? OfWindowsInstaller(string? code) =>
+        ProductKey(code) is { } key ? Microsoft.Win32.Registry.GetValue(@"HKEY_CLASSES_ROOT\Installer\Products\" + key, "ProductIcon", null) as string : null;
+
+    internal static string? ProductKey(string? code)
+    {
+        if (!Guid.TryParse(code, out var id))
+            return null;
+        string digits = id.ToString("N").ToUpperInvariant();
+        int at = 0;
+        return string.Concat(new[] { 8, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2 }.Select(length =>
+        {
+            char[] part = digits.Substring(at, length).ToCharArray();
+            at += length;
+            Array.Reverse(part);
+            return new string(part);
+        }));
     }
 
     private static BitmapImage? Picture(string file)

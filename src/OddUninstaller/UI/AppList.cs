@@ -32,7 +32,6 @@ internal sealed class AppList : Grid
     private readonly Stack<Row> _free = [];
     private readonly AppIcons _icons;
     private IReadOnlyList<InstalledApp> _apps = [];
-    private bool _knowsUse; // Linux keeps no record of it, so there the room goes to the name
     private readonly HashSet<string> _ticked = new(StringComparer.Ordinal);
 
     public event Action<InstalledApp>? RemoveClicked;
@@ -63,7 +62,6 @@ internal sealed class AppList : Grid
     public void Show(IReadOnlyList<InstalledApp> apps, bool toTop)
     {
         _apps = apps;
-        _knowsUse = apps.Any(app => app.LastUsed is not null);
         _canvas.Height = Math.Max(0, apps.Count * (RowHeight + Gap) - Gap);
         _box.Visibility = apps.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         foreach (var row in _shown.Values)
@@ -297,7 +295,7 @@ internal sealed class AppList : Grid
         {
             Box.Width = width;
             _size.Visibility = width >= ShowsSizeFrom ? Visibility.Visible : Visibility.Collapsed;
-            _used.Visibility = width >= ShowsUseFrom && _list._knowsUse ? Visibility.Visible : Visibility.Collapsed;
+            _used.Visibility = width >= ShowsUseFrom && _used.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             _separator.Visibility = last ? Visibility.Collapsed : Visibility.Visible;
         }
     }

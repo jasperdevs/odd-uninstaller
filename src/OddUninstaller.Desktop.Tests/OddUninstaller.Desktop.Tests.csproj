@@ -14,7 +14,7 @@
   <ItemGroup>
     <Compile Include="$(OddSnap)OddSnap.Desktop.Tests\QuietDesktop.cs" Link="OddSnap\QuietDesktop.cs" />
     <Compile Include="..\OddUninstaller.Tests\StandIn.cs;..\OddUninstaller.Tests\Demo.cs" LinkBase="Shared" />
-    <Compile Include="..\OddUninstaller.Windows.Tests\WindowTests.cs" LinkBase="Shared" />
+    <Compile Include="..\OddUninstaller.Windows.Tests\WindowTests.cs;..\OddUninstaller.Windows.Tests\ServiceTests.cs" LinkBase="Shared" />
   </ItemGroup>
 
   <ItemGroup>

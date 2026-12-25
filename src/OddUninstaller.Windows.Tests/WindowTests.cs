@@ -13,6 +13,7 @@ namespace OddUninstaller.Tests;
 /// Goes through the window as a person would, in every look and with made-up apps, and takes a picture of each page.
 /// The version for Linux and macOS compiles this file too.
 /// </summary>
+[Collection("App")]
 public class WindowTests
 {
     private static MainWindow Open(StandIn system, SystemKind kind, bool dark, Settings? settings = null, double width = 940, double height = 680, IReadOnlyList<string>? dropped = null)
