@@ -24,7 +24,6 @@ COLORS = {
     "OddClipboard": ("#0a7d45", "#1e874f"),
     "OddZip": ("#b87900", "#a26a06"),
     "OddUninstaller": ("#4b5563", "#5a6473"),
-    "OddVoice": ("#6d28c9", "#7c3ddc"),
     "OddExplorer": ("#067a94", "#18819c"),
     "OddDownloader": ("#c81e78", "#d63084"),
     "OddSuite": ("#15161a", "#272930"),
