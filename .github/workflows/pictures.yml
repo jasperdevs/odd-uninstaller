@@ -7,6 +7,8 @@ on:
       ground:
         description: What lies behind the windows of the Mac
         default: 26272B
+      only:
+        description: Write terminal to leave out the window of the app
 
 permissions:
   contents: read
@@ -35,7 +37,8 @@ jobs:
         run: bash scripts/site/mac.sh photos
         env:
           GROUND: ${{ inputs.ground }}
-      - if: runner.os == 'Linux'
+          ONLY: ${{ inputs.only }}
+      - if: runner.os == 'Linux' && inputs.only == ''
         run: |
           sudo apt-get update -q
           sudo apt-get install -yq xvfb openbox xcompmgr imagemagick dbus-x11 libglib2.0-bin gsettings-desktop-schemas dconf-gsettings-backend fonts-cantarell

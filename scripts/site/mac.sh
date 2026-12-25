@@ -22,10 +22,12 @@ sleep 11
 
 dotnet build src/OddUninstaller.Photos -v q -nologo
 photos=$PWD/$(find src/OddUninstaller.Photos/bin -name OddUninstaller.Photos -type f | head -1)
-"$photos" "$out" & taking=$!
-sleep 25
-screencapture -x "$out/screen.png"
-wait $taking
+if [ "${ONLY:-}" != terminal ]; then
+    "$photos" "$out" & taking=$!
+    sleep 25
+    screencapture -x "$out/screen.png"
+    wait $taking
+fi
 
 # Apple's own Terminal, while somebody types the command into it. After each step it waits until its picture is taken.
 cat > "$RUNNER_TEMP/show.sh" <<SHOW
@@ -57,7 +59,10 @@ fi
 for step in 0 1 2 3 4 5; do
     shown $step
     sleep 1
-    screencapture -x -o -l "$("$RUNNER_TEMP/screen" window Terminal)" "$out/commands-$step.png"
+    read -r number place <<< "$("$RUNNER_TEMP/screen" window Terminal)"
+    echo "step $step: window $number at $place"
+    # Not every Mac gives away the window of another app by itself. Then it is cut out of the screen.
+    screencapture -x -o -l "$number" "$out/commands-$step.png" || screencapture -x -R "$place" "$out/commands-$step.png"
     [ $step = 5 ] && screencapture -x "$out/screen-terminal.png"
     touch "$RUNNER_TEMP/taken-$step"
 done

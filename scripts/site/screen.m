@@ -1,6 +1,6 @@
 // For mac.sh, on a Mac that nobody uses.
 //   screen terminal <file> <script>   writes a profile of Terminal that starts a script
-//   screen window <app>               says the number of the front window of an app
+//   screen window <app>               says the number of the front window of an app, and where it is
 //   screen ground <color>             gives that Mac a screen with fine pixels, as those of GitHub have none, and lies behind all
 //                                     windows in one color, so that no glass has another. That goes on until it is stopped.
 //
@@ -81,8 +81,13 @@ int main(int count, char **words) {
         }
         if (count == 3 && !strcmp(words[1], "window")) {
             NSArray *all = CFBridgingRelease(CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID));
-            for (NSDictionary *one in all)
-                if ([one[@"kCGWindowOwnerName"] isEqual:@(words[2])] && [one[@"kCGWindowBounds"][@"Height"] intValue] > 100) return printf("%d\n", [one[@"kCGWindowNumber"] intValue]) < 0;
+            for (NSDictionary *one in all) {
+                NSDictionary *at = one[@"kCGWindowBounds"];
+                if (![one[@"kCGWindowOwnerName"] isEqual:@(words[2])] || [at[@"Height"] intValue] < 100) continue;
+                printf("%d %d,%d,%d,%d\n", [one[@"kCGWindowNumber"] intValue], [at[@"X"] intValue], [at[@"Y"] intValue], [at[@"Width"] intValue], [at[@"Height"] intValue]);
+                return 0;
+            }
+            for (NSDictionary *one in all) fprintf(stderr, "%s %s\n", [one[@"kCGWindowOwnerName"] UTF8String], [[one[@"kCGWindowBounds"] description] UTF8String]);
             return 1;
         }
         unsigned color = count == 3 ? (unsigned)strtoul(words[2], NULL, 16) : 0x26272B;

@@ -36,6 +36,8 @@ Then look at the pictures the tests make, and commit the submodule.
 - `AutomationControlType.ListItem` in the Toolkit, so that rows are read as rows on Linux and macOS too.
 - An `App.xaml` whose class name can be chosen, so that a sibling does not have to be a part of `OddSnap.App`.
 - The addresses and the name of the app in one place, so that `UpdateService` and `WhatsNewWindow` could be shared.
+- On macOS 26 the main answer of a window is as grey as the others. `SetButton` in `MacControls.cs` only sets `setTintProminence:` there,
+  and an app that isn't built for the new look seems not to show it. Setting `setBezelColor:` too would help, as before macOS 26.
 
 These are copies from [odd-suite](https://github.com/jasperdevs/odd-suite): `site/src/tokens.css`, `site/src/fonts/`, `scripts/logo/logo.py`, and `assets/odduninstaller-name.svg`, which its `font/wordmark.py` writes. After a change of the logo, run `scripts/logo/make.py` and make the name again.
 
