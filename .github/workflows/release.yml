@@ -47,7 +47,9 @@ jobs:
           files=(App-* OddUninstaller-Update-"$version"-* releases.*.json notes.md)
           sha256sum App-* > SHA256SUMS.txt
           ls -l
-          [ "$(ls App-* | wc -l)" = 6 ] && [ "$(ls releases.*.json | wc -l)" = 6 ]
+          # Each on its own line, because with && the first one would not stop the job.
+          [ "$(ls App-* | wc -l)" = 6 ]
+          [ "$(ls releases.*.json | wc -l)" = 6 ]
           # Nobody sees it before every file is there.
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "OddUninstaller $version" --notes-file notes.md "${files[@]}" SHA256SUMS.txt
           gh release edit "$GITHUB_REF_NAME" --draft=false --latest

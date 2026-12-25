@@ -1,12 +1,11 @@
 name: Website
 
-# Builds site/ and puts it on GitHub Pages. A new release does it too, so that the downloads are in the page itself.
+# Builds site/ and puts it on GitHub Pages. release.yml starts it after a release, so that the downloads are in the page
+# itself. It can't start by a release directly: that runs on the tag, and Pages only takes what comes from main.
 on:
   push:
     branches: [main]
     paths: [site/**, .github/workflows/site.yml]
-  release:
-    types: [published, edited, deleted]
   workflow_dispatch:
 
 permissions:

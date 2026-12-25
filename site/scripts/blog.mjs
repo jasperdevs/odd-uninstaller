@@ -37,7 +37,7 @@ const marked = new Marked({
       return `<a href="${href.startsWith("/") ? base + href.slice(1) : href}"${outside}>${this.parser.parseInline(tokens)}</a>`;
     },
   },
-  hooks: { postprocess: (html) => html.replace(/<table>/g, '<div class="wide"><table>').replace(/<\/table>/g, "</table></div>").replace(/<h2 id="sources">[\s\S]*$/, (part) => `<footer class="sources">${part}</footer>`) },
+  hooks: { postprocess: (html) => html.replace(/<table>/g, '<div class="wide" tabindex="0" role="group" aria-label="Table"><table>').replace(/<\/table>/g, "</table></div>").replace(/<h2 id="sources">[\s\S]*$/, (part) => `<footer class="sources">${part}</footer>`) },
 });
 
 /** What is above the text: "title: ...", one on a line between two ---. "order" is for posts of the same day. */

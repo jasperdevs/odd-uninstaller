@@ -32,7 +32,7 @@
       <img src="site/public/assets/site/search.webp" alt="" width="100%" />
       <strong>Find what you don't use</strong>
       <br />
-      Search by name or maker. Sort by size, by date, or by when you last opened it.
+      Search by name or maker. Sort by size or date, and on Windows and Mac by when you last opened it.
     </td>
     <td width="33%" valign="top">
       <img src="site/public/assets/site/mac.webp" alt="" width="100%" />

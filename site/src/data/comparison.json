@@ -1,5 +1,12 @@
 {
   "apps": ["OddUninstaller", "Revo Free", "Geek", "Bulk Crap Uninstaller", "AppCleaner", "Pearcleaner"],
+  "sources": [
+    ["Revo", "https://www.revouninstaller.com/products/revo-uninstaller-free/"],
+    ["Geek", "https://geekuninstaller.com/download"],
+    ["Bulk Crap Uninstaller", "https://github.com/Klocman/Bulk-Crap-Uninstaller"],
+    ["AppCleaner", "https://freemacsoft.net/appcleaner/"],
+    ["Pearcleaner", "https://github.com/alienator88/Pearcleaner"]
+  ],
   "rows": [
     ["c.price", [null, "fact.1.t"], [null, "fact.1.t"], [null, "c.personal"], [null, "fact.1.t"], [null, "c.unknown"], [null, "fact.1.t"]],
     ["c.systems", [null, "Windows, Mac, Linux"], [null, "Windows"], [null, "Windows"], [null, "Windows"], [null, "Mac"], [null, "Mac"]],

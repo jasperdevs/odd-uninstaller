@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useReleases } from "../hooks/useReleases";
-import Comparison from "../components/Comparison";
+import Comparison, { Sources } from "../components/Comparison";
 import FeatureBrowser from "../components/FeatureBrowser";
 import FeaturePicture from "../components/FeaturePicture";
 import HeroDemo from "../components/HeroDemo";
@@ -115,6 +115,7 @@ export default function Home() {
           <h2>{t("home.compare")}</h2>
           <Comparison />
           <p className="quiet">{t("home.compareNote")} {t("home.compareSizes")}</p>
+          <Sources />
           <p className="more"><Link to="/blog/">{t("home.compareMore")}</Link></p>
         </section>
       </div>

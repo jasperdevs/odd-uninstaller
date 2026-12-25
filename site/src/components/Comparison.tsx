@@ -20,6 +20,14 @@ const partOf = (note?: string) => sizeOf(note) / largest;
 
 const marks: Record<Mark, ReactNode> = { yes: <YesIcon />, partly: <PartlyIcon />, no: <NoIcon /> };
 
+/** Where the facts about the other apps are from. */
+export const Sources = () => (
+  <p className="quiet">
+    {t("home.compareSources")}{" "}
+    {data.sources.map(([name, url], i) => <span key={name}>{i > 0 && ", "}<a href={url} target="_blank" rel="noopener noreferrer">{name}</a></span>)}
+  </p>
+);
+
 export default function Comparison() {
   return (
     <div className="comparison-place" tabIndex={0} role="group" aria-label={t("home.compare")}>

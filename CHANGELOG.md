@@ -7,4 +7,4 @@ The first version.
 - One list of everything that is installed, with its size, its date and when you last used it
 - Removes apps with their own uninstaller first, then shows what they left behind
 - Every leftover says why it belongs to the app, and only certain ones are selected
-- Everything can be put back from the history
+- Leftovers can be put back from the history
