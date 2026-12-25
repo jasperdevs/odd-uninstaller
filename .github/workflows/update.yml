@@ -1,0 +1,68 @@
+name: Update
+
+# Installs a version that people already have, and updates it from GitHub to the newest one. Start it after a release.
+on:
+  workflow_dispatch:
+    inputs:
+      from:
+        description: The version to update from
+        default: v0.1.0
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows, on: windows-latest, file: App-OddUninstaller-Setup-x64.exe }
+          - { name: Mac, on: macos-15-intel, file: App-OddUninstaller-Mac-x64.dmg }
+          - { name: Linux, on: ubuntu-latest, file: App-OddUninstaller-Linux-x64.AppImage }
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      FROM: ${{ inputs.from }}
+      FILE: ${{ matrix.file }}
+    steps:
+      - name: Install the version that people have
+        run: |
+          gh release download "$FROM" -p "$FILE"
+          case $RUNNER_OS in
+          Windows)
+            ./"$FILE" --silent
+            app=$(cygpath "$LOCALAPPDATA")/JasperDevs.OddUninstaller/current/command/odduninstaller.exe ;;
+          macOS)
+            hdiutil attach "$FILE" -nobrowse -mountpoint "$RUNNER_TEMP/image"
+            cp -R "$RUNNER_TEMP/image/OddUninstaller.app" /Applications/
+            app=/Applications/OddUninstaller.app/Contents/MacOS/OddUninstaller ;;
+          Linux)
+            sudo apt-get install -y libfuse2t64 > /dev/null
+            mkdir -p "$HOME/Applications"
+            app=$HOME/Applications/OddUninstaller.AppImage
+            mv "$FILE" "$app"
+            chmod +x "$app" ;;
+          esac
+          echo "APP=$app" >> "$GITHUB_ENV"
+          is=$("$app" --version | tr -d '\r\n')
+          echo "$is"
+          [ "$is" = "odduninstaller ${FROM#v}" ]
+      - name: Update it
+        run: |
+          newest=$(gh release view --json tagName --jq .tagName)
+          "$APP" update
+          for _ in $(seq 60); do
+            is=$("$APP" --version 2> /dev/null | tr -d '\r\n' || true)
+            [ "$is" != "odduninstaller ${newest#v}" ] || break
+            sleep 1
+          done
+          echo "$is"
+          [ "$is" = "odduninstaller ${newest#v}" ]
+          "$APP" list | tail -3
