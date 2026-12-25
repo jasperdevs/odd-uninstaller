@@ -67,9 +67,16 @@ jobs:
         run: |
           dotnet tool install -g vpk --version 0.0.1298
           export PATH="$PATH:$HOME/.dotnet/tools"
+          # With the last release next to it, a new one also gets a small update that only has what changed.
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            mkdir -p dist
+            gh release download --pattern "OddUninstaller-Update-*-${{ matrix.rid }}-full.nupkg" --dir dist || echo "There is no earlier release."
+          fi
           scripts/pack/pack.sh ${{ matrix.rid }} dist
           # An older version, only to try the update from it.
           scripts/pack/pack.sh ${{ matrix.rid }} older 0.0.1
+        env:
+          GH_TOKEN: ${{ github.token }}
 
       - uses: actions/upload-artifact@v5
         with:

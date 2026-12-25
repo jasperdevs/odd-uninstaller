@@ -1,0 +1,44 @@
+name: Something is wrong
+description: It crashed, missed something, or found something that isn't part of the app
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: If it removed something it should not have, open the history in the app first. It can put it back.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      placeholder: I removed ... and then ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should have happened?
+    validations:
+      required: true
+  - type: input
+    id: app
+    attributes:
+      label: Which app were you removing?
+      description: Its name and version, and where it came from, if you know.
+  - type: input
+    id: version
+    attributes:
+      label: Version of OddUninstaller
+      description: In settings, under About.
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Your system
+      placeholder: Windows 11 25H2, macOS 26.1, Fedora 43 with GNOME
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log or pictures
+      description: The log is in the data folder, which About opens. It can contain your user name and the names of your apps, so read it before you share it.

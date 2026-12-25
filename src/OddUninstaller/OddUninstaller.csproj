@@ -59,6 +59,7 @@
     <Resource Include="Assets\odduninstaller.ico" />
     <Resource Include="Assets\*.png" />
     <Content Include="Localization\*.json" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="..\..\LICENSE;..\..\THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>
 
   <ItemGroup>

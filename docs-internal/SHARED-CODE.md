@@ -1,0 +1,36 @@
+# What comes from OddSnap
+
+`external/odd-snap` is OddSnap at a fixed commit. Its files are compiled from there and never changed here. To take a newer one:
+
+```
+git -C external/odd-snap fetch && git -C external/odd-snap checkout <commit>
+dotnet test src/OddUninstaller.Windows.Tests && dotnet test src/OddUninstaller.Desktop.Tests
+```
+
+Then look at the pictures the tests make, and commit the submodule.
+
+| What | Where it is listed | Why |
+|---|---|---|
+| Colors, sizes, looks of each system | `src/Shared.props` | The family looks the same |
+| Title bar, dialogs, window parts, motion, scaling | `src/Shared.props` | " |
+| `App.xaml` | both app projects | Styles and fonts. Its class is `OddSnap.App`, so ours is a part of that class, with its own `Main` |
+| Windows chrome, reveal, snap layouts, native calls | `src/OddUninstaller/OddUninstaller.csproj` | " |
+| `OddSnap.Toolkit`, `OddSnap.Generator` | `OddUninstaller.Toolkit`, `OddUninstaller.Generator` | The same windows on Linux and macOS |
+| What Linux and macOS need | `src/OddUninstaller.Desktop/OddUninstaller.Desktop.csproj` | Trays, themes, native windows |
+| Translation | `src/Shared.props` | Same languages, same way to add one |
+
+## Written again here
+
+| OddSnap's | Ours | Why |
+|---|---|---|
+| `AppSettings`, `AppDiagnostics`, `AppStoragePaths`, `UninstallService` | `src/OddUninstaller/Shared`, `Shims.Desktop.cs` | Shared files ask for them. Only the few things they use are there |
+| `UpdateService` | `Services/Updates.cs` | OddSnap's addresses are in its code |
+| `WhatsNewWindow` | `UI/NewsWindow.cs` | " |
+| `App.Desktop.cs` | `src/OddUninstaller.Desktop/App.Desktop.cs` | It also starts OddSnap's tray and shortcuts |
+
+## What would help in OddSnap
+
+- An `App.xaml` whose class name can be chosen, so that a sibling does not have to be a part of `OddSnap.App`.
+- The addresses and the name of the app in one place, so that `UpdateService` and `WhatsNewWindow` could be shared.
+
+The name's letters come from Oddface in [odd-suite](https://github.com/jasperdevs/odd-suite). `scripts/logo/name.py` turns them into a path.

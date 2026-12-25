@@ -55,6 +55,8 @@ internal sealed partial class AppIcons(Dispatcher window)
 
             await window.InvokeAsync(() =>
             {
+                if (app.Name == "OddUninstaller")
+                    picture ??= UI.Parts.Logo; // an AppImage can't be looked into
                 _known[app.Id] = picture;
                 if (_waiting.Remove(app.Id, out var show) && picture is not null)
                     show(picture);

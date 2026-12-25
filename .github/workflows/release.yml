@@ -1,0 +1,55 @@
+name: Release
+
+# A tag such as v0.1.0 tests, packages and tries everything as build.yml does, and publishes it.
+#   1. Set <Version> in Directory.Build.props, and write what is new in CHANGELOG.md.
+#   2. git tag v0.1.0 && git push origin v0.1.0
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: The tag is the version, and the changelog knows it
+        run: |
+          grep -q "<Version>${GITHUB_REF_NAME#v}</Version>" Directory.Build.props
+          python3 scripts/pack/notes.py notes.md
+          cat notes.md
+
+  build:
+    needs: check
+    uses: ./.github/workflows/build.yml
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: Packages-*
+          path: packages
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd packages
+          version=${GITHUB_REF_NAME#v}
+          files=(App-* OddUninstaller-Update-"$version"-* releases.*.json notes.md)
+          sha256sum App-* > SHA256SUMS.txt
+          ls -l
+          [ "$(ls App-* | wc -l)" = 6 ] && [ "$(ls releases.*.json | wc -l)" = 6 ]
+          # Nobody sees it before every file is there.
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "OddUninstaller $version" --notes-file notes.md "${files[@]}" SHA256SUMS.txt
+          gh release edit "$GITHUB_REF_NAME" --draft=false --latest
+          # A release that a workflow makes starts no other workflow by itself.
+          gh workflow run site.yml

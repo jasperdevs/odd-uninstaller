@@ -1,0 +1,65 @@
+# How it is built
+
+```
+src/OddUninstaller.Engine         finding, removing and undoing. No window code. Also the command line
+src/OddUninstaller                the app. WPF on Windows
+src/OddUninstaller.Desktop        the same windows on Linux and macOS
+src/OddUninstaller.Toolkit        OddSnap's Toolkit, which draws WPF's controls with Skia there
+src/OddUninstaller.Generator      OddSnap's generator, which connects the XAML files to their code there
+src/OddUninstaller.Tests          the engine on stand-in computers, and a few tests for real ones that only run in Actions
+src/OddUninstaller.Windows.Tests  the windows on Windows, in memory, with pictures
+src/OddUninstaller.Desktop.Tests  the windows as on Linux and macOS, in memory, with pictures
+scripts/pack, scripts/try         make the packages, and use them on a real computer (Actions only: it installs and removes)
+external/odd-snap                 OddSnap, pinned. See SHARED-CODE.md
+```
+
+## The engine
+
+Everything it touches goes through `Computer`: files, registry, commands, trash, clock. A test gives it a folder and a
+dictionary instead of the real ones, for any of the three systems.
+
+1. **List.** One `IAppSource` per place apps come from (`Windows/`, `Mac/`, `Linux/`). A source that fails is left out.
+2. **Remember.** Before anything is removed, `Footprint` writes down what only the installed app can say: its folder, its
+   identifier, its programs, and what other apps are called.
+3. **Remove.** `UninstallerRunner` starts the app's own uninstaller. Many start a second process and return at once, so it
+   watches the whole family of processes and then looks whether the app is still in the list.
+4. **Find.** `LeftoverFinder` looks where each system keeps things, and rates each by its name, its publisher and where it
+   leads. `Sure` is ticked, `Likely` and `Unsure` are not. Every result has a reason in words.
+5. **Clean.** `Cleaner` asks `Protection` again for every single item, then moves files to the trash and copies registry keys,
+   services and tasks to a backup before it deletes them.
+6. **History.** Every removal is a file in the data folder. Undo reads it.
+
+`Protection` is the part that says no. It knows the folders of the system and the person, resolves links before it answers, and
+lives below the window and the command line, so neither can go around it. When it is unsure it says no.
+
+### Administrator
+
+The app runs as the person who started it. Only the step that needs more gets more, after the system has asked for the password:
+
+- **Windows** starts the program a second time with `--as-administrator`, only for this list of items. The list goes through a
+  pipe and its fingerprint is on the command line. The second one checks every item with `Protection` again, and ends.
+- **macOS** runs one short script that moves the items to the trash. It never moves something over a file that is there.
+- **Linux** runs one command of the package manager with polkit. Nothing outside the home folder is touched in another way.
+
+## The windows
+
+`MainWindow` is one class in several files, one per page. `Removal` leads one or more apps through the steps and knows no
+controls. Files that end in `.Windows.cs` are Windows only, and have a counterpart that ends in `.Desktop.cs`.
+
+Texts are English in the code. `Localization/en.json` lists them, and a file next to it with the same keys is another language:
+the app offers every language that has a file. `TextTests` fails when a text is missing. To add new ones to `en.json`, run it with
+`ODDUNINSTALLER_WRITE_TEXTS=1`. The command line is English only.
+
+## Switches for tests
+
+| Variable | |
+|---|---|
+| `ODDUNINSTALLER_DATA` | another folder for settings, history and backups |
+| `ODDUNINSTALLER_UPDATES` | a folder or address to update from |
+| `ODDUNINSTALLER_TEST_PICTURES` | where the window tests put their pictures |
+| `ODDUNINSTALLER_REAL` | lets the tests for a real computer run. Only on one that may be broken |
+
+## A release
+
+Set `<Version>` in `Directory.Build.props`, write what is new in `CHANGELOG.md`, and push a tag such as `v0.1.1`. `release.yml`
+tests, packages and tries everything on six computers, publishes it, and builds the website again.
