@@ -22,23 +22,36 @@ sleep 6
 
 dotnet build src/OddUninstaller.Photos -v q -nologo
 photos=$PWD/$(find src/OddUninstaller.Photos/bin -name OddUninstaller.Photos -type f | head -1)
-"$photos" "$out"
+"$photos" "$out" & taking=$!
+sleep 25
+screencapture -x "$out/screen.png"
+wait $taking
 
-# Apple's own Terminal, with the command in it.
+# Apple's own Terminal, while somebody types the command into it. After each step it waits until its picture is taken.
 cat > "$RUNNER_TEMP/show.sh" <<SHOW
 #!/bin/bash
 export GITHUB_ACTIONS=true
-printf '\e]0;Terminal\a\e[H\e[2J\e[3J~ %% odduninstaller leftovers Inkwell\n\n'
+cd "$RUNNER_TEMP"
+step() { touch "shown-\$1"; until [ -e "taken-\$1" ]; do sleep 0.1; done; }
+printf '\e]0;Terminal\a\e[H\e[2J\e[3J~ %% '
+step 0
+printf 'oddunin'; step 1
+printf 'staller'; step 2
+printf ' leftovers'; step 3
+printf ' Inkwell'; step 4
+printf '\n\n'
 "$photos" cli leftovers Inkwell
 printf '\n~ %% '
-touch "$RUNNER_TEMP/shown"
-sleep 60
+step 5
 SHOW
 chmod +x "$RUNNER_TEMP/show.sh"
 "$RUNNER_TEMP/screen" terminal "$RUNNER_TEMP/Pictures.terminal" "$RUNNER_TEMP/show.sh"
 open "$RUNNER_TEMP/Pictures.terminal"
-for _ in $(seq 60); do [ -e "$RUNNER_TEMP/shown" ] && break; sleep 0.5; done
-sleep 2
-screencapture -x -o -l "$("$RUNNER_TEMP/screen" window Terminal)" "$out/commands.png"
-screencapture -x "$out/screen.png"
+for step in 0 1 2 3 4 5; do
+    for _ in $(seq 60); do [ -e "$RUNNER_TEMP/shown-$step" ] && break; sleep 0.5; done
+    sleep 1
+    screencapture -x -o -l "$("$RUNNER_TEMP/screen" window Terminal)" "$out/commands-$step.png"
+    [ $step = 5 ] && screencapture -x "$out/screen-terminal.png"
+    touch "$RUNNER_TEMP/taken-$step"
+done
 for picture in "$out"/*.png; do sips -g pixelWidth -g pixelHeight "$picture" | tr '\n' ' '; echo; done

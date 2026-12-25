@@ -42,6 +42,7 @@ Theme.Refresh();
 App.ApplyFluentControlTheme();
 LocalizationService.PublishUiFontResources();
 int code = 1;
+var places = new Dictionary<string, double[]>();
 app.Startup += async (_, _) =>
 {
     try
@@ -72,36 +73,76 @@ async Task TakeAll()
     window.Activate();
     await Until(() => window.Apps.Count > 0 && window.Apps.All(one => one.SizeBytes is not null));
     await Take(window, "apps");
+    foreach (string name in (string[])["Remove Inkwell", "Remove Fieldbook", "Cadence Player", "Fieldbook"])
+        Place(window, name, Named<Control>(window, name));
+    Place(window, "Sort by", window.SortCombo);
+    var list = All<ScrollViewer>(window.List).First();
+    for (int i = 1; i <= 8; i++)
+    {
+        list.ScrollToVerticalOffset(list.ScrollableHeight * i / 8);
+        await Take(window, $"apps-{i}", 300);
+    }
+
+    list.ScrollToTop();
+    window.SortCombo.SelectedIndex = 1;
+    await Take(window, "sorted");
+    window.SortCombo.SelectedIndex = 0;
+    window.SearchBox.Text = "i";
+    await Take(window, "search-1");
     window.SearchBox.Text = "in";
     await Take(window, "search");
     window.SearchBox.Text = "";
-    foreach (int i in (int[])[2, 4])
-        window.List.Tick(window.Apps[i].Id, true);
+    window.List.Tick(window.Apps[2].Id, true);
+    await Take(window, "selected-1");
+    window.List.Tick(window.Apps[4].Id, true);
     await Take(window, "selected");
     foreach (int i in (int[])[2, 4])
         window.List.Tick(window.Apps[i].Id, false);
     window.SettingsTab.IsChecked = true;
     await Take(window, "settings");
+    var first = All<Wpf.Ui.Controls.ToggleSwitch>(window).First(one => one.IsVisible);
+    Place(window, "Quiet uninstallers", first);
+    first.IsChecked = true;
+    await Take(window, "settings-on");
     window.AppsTab.IsChecked = true;
 
     window.Answers = (_, _, _) => true;
     _ = window.StartRemovalAsync([window.Apps.Single(one => one.Name == "Inkwell")]);
     await Until(() => Shows(window, "selected"));
     await Take(window, "leftovers");
+    var unsure = All<CheckBox>(window.RemovalPage).First(one => one.IsChecked == false);
     foreach (var scroll in All<ScrollViewer>(window.RemovalPage))
         scroll.ScrollToEnd();
     await Take(window, "unsure");
+    Place(window, "Unsure", unsure);
+    Place(window, "Remove", Button(window, "Remove"));
+    unsure.IsChecked = true;
+    await Take(window, "unsure-on");
+    unsure.IsChecked = false;
     Click(window, "Remove");
     await Until(() => All<Wpf.Ui.Controls.Button>(window).Any(one => one.IsVisible && one.Content as string == "Put it back")); // a Mac shows the title by itself
     await Take(window, "done");
+    Place(window, "Put it back", Button(window, "Put it back"));
+    window.HistoryTab.IsChecked = true;
+    await Take(window, "history");
+    Place(window, "Put back", Button(window, "Put back"));
+    window.AppsTab.IsChecked = true;
     Click(window, "Put it back");
     await Until(() => system.Engine.History.Load().Single().Items.Any(item => item.Restored));
-    await Take(window, "history");
+    await Take(window, "restored");
+    File.WriteAllText(Path.Combine(folder, "places.json"), System.Text.Json.JsonSerializer.Serialize(places));
 }
 
-async Task Take(Window window, string name)
+/// <summary>The middle of something, as a part of the width and the height of the window. The film moves its pointer there.</summary>
+void Place(Window window, string name, FrameworkElement what)
 {
-    await Task.Delay(1500);
+    var at = what.TranslatePoint(new Point(what.ActualWidth / 2, what.ActualHeight / 2), window);
+    places[name] = [at.X / window.ActualWidth, at.Y / window.ActualHeight];
+}
+
+async Task Take(Window window, string name, int wait = 1500)
+{
+    await Task.Delay(wait);
     nint handle = new WindowInteropHelper(window).Handle;
     string file = Path.Combine(folder, name + ".png");
     using var camera = mac ? Process.Start("/usr/sbin/screencapture", ["-x", "-o", "-l", Send(handle, Selector("windowNumber")).ToString(), file]) : Process.Start("import", ["-window", handle.ToString(), file]);
@@ -127,8 +168,11 @@ static IEnumerable<T> All<T>(DependencyObject root) where T : DependencyObject
 
 static bool Shows(Window window, string text) => All<TextBlock>(window).Any(one => one.IsVisible && one.Text.Contains(text, StringComparison.Ordinal));
 
-static void Click(Window window, string text) => All<Wpf.Ui.Controls.Button>(window).First(one => one.IsVisible && one.Content as string == text)
-    .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+static T Named<T>(DependencyObject root, string name) where T : FrameworkElement => All<T>(root).First(one => one.IsVisible && System.Windows.Automation.AutomationProperties.GetName(one) == name);
+
+static Wpf.Ui.Controls.Button Button(Window window, string text) => All<Wpf.Ui.Controls.Button>(window).First(one => one.IsVisible && one.Content as string == text);
+
+static void Click(Window window, string text) => Button(window, text).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
 
 [DllImport("/usr/lib/libobjc.dylib", EntryPoint = "sel_registerName")]
 static extern nint Selector(string name);
