@@ -29,6 +29,8 @@ Whoever continues should be able to start from here. Tick things off as they are
 - [x] First release (`release.yml`, by tag)
 - [x] Speed measured, and what of it isn't as fast as planned (`SPEED.md`)
 - [x] Fonts, menu and pictures as in the rest of the family
+- [x] Compared with the best others, and what was missing built (`COMPARISON.md`)
+- [x] Everyday jobs looked at three times by somebody new, until nothing stopped them
 - [ ] Other languages, for the app and the website
 
 ## Rules for testing
