@@ -1,6 +1,6 @@
 ---
 title: How to uninstall apps completely on a Mac
-description: When dragging an app to the Trash is enough, which Library folders keep its leftovers, and how to remove Homebrew apps and login items.
+description: When the Trash is enough, and which Library folders keep leftovers. Also how to remove Homebrew apps and login items.
 date: 2026-12-25
 order: 3
 group: Guides

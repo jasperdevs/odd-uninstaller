@@ -5,18 +5,59 @@
 <p align="center">
   Removes apps, and what they leave behind.
   <br />
-  Free and open source. No account, no ads.
+  OddUninstaller is fast, free, open source, and modern. No account, no ads.
 </p>
 
 <p align="center">
+  <a href="https://jasperdevs.github.io/odd-uninstaller/downloads/"><img src="assets/readme/windows.svg" alt="Download for Windows" height="48" /></a>
+  &nbsp;
+  <a href="https://jasperdevs.github.io/odd-uninstaller/downloads/"><img src="assets/readme/mac.svg" alt="Download for Mac" height="48" /></a>
+  &nbsp;
+  <a href="https://jasperdevs.github.io/odd-uninstaller/downloads/"><img src="assets/readme/linux.svg" alt="Download for Linux" height="48" /></a>
+  &nbsp;
   <a href="https://jasperdevs.github.io/odd-uninstaller/"><img src="assets/readme/website.png" alt="Website" height="48" /></a>
 </p>
 
-**It is coming.** The first version is being tested, so there is no download yet.
+## Install
 
 <p align="center">
   <img src="site/public/assets/site/all-three.webp" alt="OddUninstaller on Windows, Mac, and Linux" width="100%" />
 </p>
+
+### Windows
+
+<p>
+  <a href="https://github.com/jasperdevs/odd-uninstaller/releases/latest/download/App-OddUninstaller-Setup-x64.exe"><img src="assets/readme/windows-x64.svg" alt="Windows: most PCs (x64)" height="48" /></a>
+  &nbsp;
+  <a href="https://github.com/jasperdevs/odd-uninstaller/releases/latest/download/App-OddUninstaller-Setup-arm64.exe"><img src="assets/readme/windows-arm64.svg" alt="Windows: Arm64" height="48" /></a>
+</p>
+
+For Windows 11, and Windows 10 from version 2004. OddUninstaller has no certificate yet, so Windows may say that it protected your PC. Choose **More info**, then **Run anyway**.
+
+### Mac
+
+<p>
+  <a href="https://github.com/jasperdevs/odd-uninstaller/releases/latest/download/App-OddUninstaller-Mac-arm64.dmg"><img src="assets/readme/mac-arm64.svg" alt="Mac with Apple silicon" height="48" /></a>
+  &nbsp;
+  <a href="https://github.com/jasperdevs/odd-uninstaller/releases/latest/download/App-OddUninstaller-Mac-x64.dmg"><img src="assets/readme/mac-x64.svg" alt="Mac with Intel" height="48" /></a>
+</p>
+
+For macOS 13 and newer. Open the file and drag OddUninstaller into Applications. It isn't signed by Apple yet, so macOS blocks it the first time. Open **System Settings**, then **Privacy & Security**, and choose **Open Anyway**.
+
+### Linux
+
+<p>
+  <a href="https://github.com/jasperdevs/odd-uninstaller/releases/latest/download/App-OddUninstaller-Linux-x64.AppImage"><img src="assets/readme/linux-x64.svg" alt="Linux: most computers (x64)" height="48" /></a>
+  &nbsp;
+  <a href="https://github.com/jasperdevs/odd-uninstaller/releases/latest/download/App-OddUninstaller-Linux-arm64.AppImage"><img src="assets/readme/linux-arm64.svg" alt="Linux: Arm64" height="48" /></a>
+</p>
+
+For most distributions. Allow the file to run as a program, then open it:
+
+```bash
+chmod +x App-OddUninstaller-Linux-x64.AppImage
+./App-OddUninstaller-Linux-x64.AppImage
+```
 
 ## Everything it does
 
@@ -102,6 +143,17 @@
     </td>
   </tr>
 </table>
+
+## How fast it is
+
+| Finding what belongs to Notepad++ | Time |
+|---|---|
+| OddUninstaller 0.1.0 | 1.4 s |
+| Bulk Crap Uninstaller 6.3 | 30.7 s |
+
+Bulk Crap Uninstaller does more in that time. It also searches all drives for programs that have no uninstaller. Measured on December 25, 2026, on a clean GitHub machine with 4 processors, Windows Server 2025, and 62 apps. The middle of 7 runs. [How to repeat it](docs-internal/SPEED.md)
+
+## What it never removes
 
 It would rather leave something behind than remove too much. What belongs to the system, to you, or to another app stays. The engine itself refuses it.
 

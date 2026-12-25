@@ -1,14 +1,14 @@
 ---
 title: Free alternatives to Revo Uninstaller
-description: OddUninstaller, Geek, HiBit, and Bulk Crap Uninstaller compared with Revo's free version, what to use on a Mac, and when to keep Revo.
+description: OddUninstaller, Geek, HiBit, and Bulk Crap Uninstaller compared with Revo's free version. Also what to use on a Mac.
 date: 2026-12-25
 order: 1
 group: Comparisons
 picture: leftovers
 ---
-OddUninstaller removes an app with its own uninstaller, shows you what was left, and says why each thing belongs to that app. If you want to clear out many programs on Windows in one go, Bulk Crap Uninstaller is the better pick. If you want one tiny file and no setup, take Geek Uninstaller.
+OddUninstaller removes an app with its own uninstaller and shows you what was left. It says why each thing belongs to that app. If you want to clear out many programs on Windows in one go, Bulk Crap Uninstaller is the better pick. If you want one tiny file and no setup, take Geek Uninstaller.
 
-OddUninstaller is our own app, so take our word for it with that in mind. It's also new. Its first version is still being tested, and the [downloads page](/downloads/) says when you can get it.
+OddUninstaller is our own app, so take our word for it with that in mind. It's also new, and you can get it on the [downloads page](/downloads/).
 
 ## OddUninstaller: see why before you delete
 
@@ -23,7 +23,7 @@ What works differently from Revo:
 
 - **It gives reasons.** For example, "It starts the app when you sign in."
 - **It keeps a history.** Files go to the Recycle Bin, and registry keys to a backup. You can put them back later, as long as the Recycle Bin still has the files.
-- **It leaves shared things alone.** What belongs to Windows, to you, or to another app is refused, even if you ask for it.
+- **It leaves shared things alone.** What belongs to Windows, to you, or to another app stays, even if you ask.
 - **It's made for Mac and Linux too.**
 
 One limit: putting back returns the leftovers, not a program that its own uninstaller removed. For that, install the program again.
@@ -78,7 +78,7 @@ Revo Uninstaller Free is. Revo Uninstaller Pro is a separate program that costs 
 
 ### Are leftovers bad for my PC?
 
-Usually not. It's worth removing them if they're large, if something still starts with Windows, or if you want a fresh start before you install the app again.
+Usually not. Remove them if they're large, or if something still starts with Windows. It also gives you a fresh start before you install the app again.
 
 ### What if an app won't uninstall at all?
 

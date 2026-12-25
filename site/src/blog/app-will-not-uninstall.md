@@ -6,7 +6,7 @@ order: 5
 group: Guides
 picture: problems
 ---
-Close the app completely, restart the computer, and uninstall it again. Often a part of the app was simply still running.
+Close the app completely, restart the computer, and uninstall it again. Often a part of the app was still running.
 
 If it still won't go, work down this list. The safest steps come first.
 
@@ -20,14 +20,14 @@ This happens when somebody deleted the program's folder by hand, or when an upda
 
 1. **Try the other list.** If Settings fails, open Control Panel, then **Programs and Features**, and uninstall from there.
 2. **Repair it.** In **Installed apps**, click the three dots and open **Advanced options**. Choose **Repair** if it's there. In Programs and Features, right-click the program and look for **Repair** or **Change**.
-3. **Install it again, then uninstall it.** Get the same version from the maker's site and install it to the same folder. That often puts the missing uninstaller back. Copy your data from the app first, because an installer may replace it.
+3. **Install it again, then uninstall it.** Get the same version from the maker's site. Use the same folder. That often puts the missing uninstaller back. Copy your data from the app first, because an installer may replace it.
 4. **Ask the maker for a removal tool.** Antivirus programs and drivers often have one. Use it, and don't force those out by hand.
 
 **Reset**, next to Repair, starts the app over. Expect to lose its settings.
 
 ## Windows: an MSI package is broken
 
-Many programs use Windows Installer, whose files end in `.msi`. If the message says that the installation source or package can't be found, Windows has lost the file it needs to uninstall.
+Many programs use Windows Installer, whose files end in `.msi`. The message may say that the installation source or package can't be found. Then Windows has lost the file it needs to uninstall.
 
 If you have the original `.msi` file of the same version, open Terminal and run `msiexec.exe /x "C:\path\to\app.msi"`, with the real path.
 
@@ -58,7 +58,7 @@ Files go to the Recycle Bin and registry keys to a backup, so the history can pu
 
 - **"The app is in use."** Press [[Option+Cmd+Esc]], select the app, and click **Force Quit**. Unsaved work may be lost. Then drag it to the Trash again.
 - **It's still in use.** Restart. If that doesn't help, [start up in safe mode](https://support.apple.com/en-us/116946) and delete it there.
-- **It comes back or keeps running.** Look for the maker's own uninstaller, and check **Login Items & Extensions** in System Settings.
+- **It comes back or keeps running.** Look for the maker's own uninstaller. Then check **Login Items & Extensions** in System Settings.
 
 The leftovers are covered in [how to uninstall apps completely on a Mac](/blog/uninstall-apps-completely-mac/).
 
@@ -83,7 +83,7 @@ Try to uninstall it once more. Some uninstallers notice that the files are missi
 
 ### Could it be malware?
 
-If you never installed it and it won't go away, scan your PC with Windows Security before you do anything else. Remove the app after that.
+Did you never install it, and it won't go away? Scan your PC with Windows Security first. Remove the app after that.
 
 ## Sources
 

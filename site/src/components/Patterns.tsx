@@ -157,12 +157,12 @@ const tiles: [string, ReactNode][] = [
 
 /** What each fact is about, in the same order. */
 const factPictures: [string, ReactNode][] = [
+  [DEEP, <>{[24, 44, 64].map((y, i) => <path key={y} className="slash" pathLength={1} style={wait(i * 0.12)} d={`M12 ${y + 6}h${[30, 20, 34][i]}`} {...stroke("var(--brand-soft)", 6)} />)}<Mark x={64} y={50} size={56} className="stay-in" /></>],
   [COLOR, <g className="heartbeat"><path d="M50 87C22 68 10 53 10 36a21 21 0 0 1 40-9 21 21 0 0 1 40 9c0 17-12 32-40 51z" fill={WHITE} /><Mark x={50} y={47} size={40} fill={COLOR} /></g>],
+  [BLACK, <><path d="M34 26 12 50l22 24M66 26l22 24-22 24" {...stroke(PALE, 8)} /><Mark x={50} y={50} size={34} className="stay-in" /></>],
   [PALE, <><path d="M50 18H20a8 8 0 0 0-8 8v48a8 8 0 0 0 8 8h30z" fill={WHITE} /><path d="M50 18h30a8 8 0 0 1 8 8v48a8 8 0 0 1-8 8H50z" fill={BLACK} /><Mark x={50} y={50} size={42} fill="var(--brand-pale)" className="half-turn" /></>],
-  [DEEP, <><rect x="10" y="17" width="80" height="54" rx="7" fill={WHITE} /><path d="M50 72v12m-17 0h34" {...stroke(WHITE, 6)} /><Mark x={50} y={44} size={42} fill={COLOR} className="stay-in" /></>],
+  [MID, <><rect x="10" y="17" width="80" height="54" rx="7" fill={WHITE} /><path d="M50 72v12m-17 0h34" {...stroke(WHITE, 6)} /><Mark x={50} y={44} size={42} fill={COLOR} className="stay-in" /></>],
   [PALE, <><circle cx="50" cy="36" r="17" fill={COLOR} /><path d="M18 86a32 27 0 0 1 64 0z" fill={COLOR} /><path className="slash" pathLength={1} d="M18 16 82 88" {...stroke(RED, 7)} /></>],
-  [COLOR, <g className="heartbeat"><path d={SHIELD} fill={WHITE} /><Mark x={50} y={48} size={38} fill={COLOR} /></g>],
-  [MID, <><path className="plug-in" d="M34 46V34a16 16 0 0 1 32 0v12" {...stroke(PALE, 8)} /><rect x="22" y="44" width="56" height="42" rx="9" fill={WHITE} /><Mark x={50} y={65} size={26} fill={COLOR} /></>],
 ];
 
 export const FactPicture = ({ of }: { of: number }) => {

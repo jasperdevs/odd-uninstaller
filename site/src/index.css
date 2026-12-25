@@ -252,6 +252,37 @@ main:has(.page-header) { isolation: isolate; }
 .facts dt { grid-area: 2 / 2; padding: 14px 20px 0 0; font-weight: 600; font-size: clamp(1.1875rem, 1.6vw, 1.375rem); line-height: 1.25; }
 .facts dd { grid-area: 3 / 2; margin-top: 6px; padding: 0 20px 14px 0; color: var(--quiet); line-height: 1.45; text-wrap: balance; }
 
+/* A race of measured times. The first lane is the app. */
+.race { margin: 24px 0 0; padding: clamp(20px, 3vw, 40px); border-radius: var(--radius-card); background: var(--brand-solid); color: #fff; }
+.race figcaption { font-size: var(--size-lead); font-weight: var(--weight-title); }
+.race dl { display: grid; gap: 18px; margin: 24px 0; }
+.race dt { margin-bottom: 8px; }
+.race dd { display: grid; grid-template-columns: 1fr 5.5rem; align-items: center; gap: 16px; margin: 0; }
+.race b { font-size: 1.375rem; font-variant-numeric: tabular-nums; text-align: right; }
+.lane { display: grid; grid-template-columns: repeat(24, 1fr); gap: 3px; }
+.lane i { height: 26px; border-radius: 5px; background: rgb(255 255 255 / 0.14); }
+.lane .lit { background: var(--brand-pale); }
+.ours .lit { background: #fff; }
+.race p { max-width: 43rem; font-size: var(--size-quiet); }
+.race p + p { margin-top: 8px; }
+.race a { color: inherit; }
+.race .button { margin-top: 20px; }
+.race .button:disabled { opacity: 0.5; cursor: default; }
+
+/* Commands to copy. */
+.commands { padding: clamp(20px, 3vw, 40px); border-radius: var(--radius-card); background: var(--brand-dark); color: #fff; }
+.commands ul { display: grid; gap: 22px; margin: 0 0 26px; padding: 0; list-style: none; }
+.commands li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 16px; align-items: center; }
+.commands li > span { grid-column: 1 / -1; font-size: var(--size-quiet); }
+.commands code { overflow-x: auto; padding: 12px 16px; border-radius: var(--radius-button); background: rgb(255 255 255 / 0.1); font: 1rem/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; white-space: pre; }
+.commands .button { min-width: 104px; justify-content: center; }
+.commands a { color: inherit; }
+@media (max-width: 640px) { .commands li { grid-template-columns: minmax(0, 1fr); } .commands .button { justify-self: start; } }
+.terminal { display: grid; gap: 28px; }
+.terminal > div:first-child p { margin-top: 14px; color: var(--quiet); font-size: 1.125rem; }
+@media (prefers-reduced-motion: reduce) { .moves-only { display: none; } }
+
+
 /* It goes sideways where there is no room, and the names of the rows stay. */
 .comparison-place { overflow-x: auto; margin-block: 30px 20px; padding-block: 14px; overflow-y: hidden; scrollbar-width: thin; }
 .comparison { width: 100%; min-width: 1180px; border-collapse: separate; border-spacing: 0; table-layout: fixed; border-radius: 16px; background: var(--paper); line-height: 1.35; }

@@ -1,6 +1,6 @@
 ---
 title: How to uninstall apps completely on Windows 11
-description: Remove a program or Store app on Windows 11, find the folders and registry keys it left behind, and know which ones to leave alone.
+description: Remove a program or Store app on Windows 11. Find the folders and registry keys it left behind, and which to leave alone.
 date: 2026-12-25
 order: 2
 group: Guides
@@ -43,7 +43,7 @@ Restart your PC, then look in these places for a folder with the name of the app
 | `%LocalAppData%` | Caches and larger files |
 | `%UserProfile%\AppData\LocalLow` | Data of some games and other apps |
 
-Look inside before you delete. Games may keep saves there, and other apps keep profiles, notes, or mail. If you want any of it, copy it to another folder first. Then delete the app's folder normally, so that it goes to the Recycle Bin, and leave it there for a week or two.
+Look inside before you delete. Games may keep saves there, and other apps keep profiles, notes, or mail. If you want any of it, copy it to another folder first. Then delete the app's folder normally, so that it goes to the Recycle Bin. Leave it there for a week or two.
 
 Programs also keep settings in the registry, mostly under `HKEY_CURRENT_USER\Software` and `HKEY_LOCAL_MACHINE\Software`. You can leave them there. If you do want to remove a key, select it in Registry Editor and choose **File**, then **Export** first. The file you get can bring it back.
 
@@ -56,7 +56,7 @@ Programs also keep settings in the registry, mostly under `HKEY_CURRENT_USER\Sof
 
 ## You don't need a registry cleaner
 
-Registry cleaners promise a faster PC. Microsoft's support policy was clear about them: "Microsoft does not support the use of registry cleaners." It warned that a wrong change can mean you have to install Windows again.
+Registry cleaners promise a faster PC. Microsoft's support policy was clear about them: "Microsoft does not support the use of registry cleaners." It warned about wrong changes. After one, you may have to install Windows again.
 
 A few forgotten keys take up almost no space. A wrongly deleted one can stop another program from working.
 

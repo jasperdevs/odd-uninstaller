@@ -1,6 +1,6 @@
 ---
 title: How to remove apps on Linux, with their leftovers
-description: Remove apps with apt, dnf, pacman, zypper, Flatpak, or Snap, delete an AppImage, and find the settings that stay in your home folder.
+description: Remove apps with apt, dnf, pacman, zypper, Flatpak, or Snap. Delete an AppImage, and find the settings in your home folder.
 date: 2026-12-25
 order: 4
 group: Guides
@@ -50,7 +50,7 @@ With `sudo snap remove --purge NAME`, no copy is made. Only use it when you're s
 
 ## AppImage
 
-An AppImage is one file, and it isn't really installed. Delete the file, and the app is gone. If you used AppImageLauncher to add it to your menu, remove it with that, so that the menu entry goes too. Settings stay in your home folder, just as with other apps.
+An AppImage is one file, and it isn't really installed. Delete the file, and the app is gone. Did you add it to your menu with AppImageLauncher? Remove it with that, so that the menu entry goes too. Settings stay in your home folder, just as with other apps.
 
 ## What stays in your home folder
 
