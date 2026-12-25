@@ -113,6 +113,14 @@ public class GoneTests
         Assert.Equal([@"HKCU\Software\Classes\Ink.Page"], found.Where(one => one.Path.Contains("Classes", StringComparison.Ordinal)).Select(one => one.Path));
     }
 
+    /// <summary>The window has the same numbers, and so does the system.</summary>
+    [Theory]
+    [InlineData(SystemKind.Windows, 342_884_352, "327 MB")]
+    [InlineData(SystemKind.Mac, 327_000_000, "327 MB")]
+    [InlineData(SystemKind.Linux, 1_500_000_000, "1.5 GB")]
+    [InlineData(SystemKind.Windows, 1023, "1023 B")]
+    public void CountsSizesAsTheSystemDoes(SystemKind kind, long bytes, string shown) => Assert.Equal(shown, Commands.Size(bytes, kind));
+
     [Fact]
     public async Task ADriveThatIsNotConnectedIsNoMissingUninstaller()
     {

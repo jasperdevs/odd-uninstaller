@@ -104,14 +104,19 @@ public static class Commands
     /// <summary>Whether this is for the terminal and not for the window.</summary>
     public static bool Has(CommandLine program, string[] typed) => typed.Length > 0 && (typed[0] is "help" or "--help" or "-h" or "/?" or "version" or "--version" || program.Commands.Any(command => command.Name == typed[0]));
 
-    public static string Size(long? bytes) => bytes switch
+    /// <summary>As the window and the system count it: a MB of Windows is 1024 times 1024.</summary>
+    public static string Size(long? bytes, SystemKind kind)
     {
-        null => "",
-        < 1000 => bytes + " B",
-        < 1000 * 1000 => (bytes.Value / 1024d).ToString("0", CultureInfo.InvariantCulture) + " KB",
-        < 1000L * 1000 * 1000 => (bytes.Value / 1048576d).ToString("0.#", CultureInfo.InvariantCulture) + " MB",
-        _ => (bytes.Value / 1073741824d).ToString("0.##", CultureInfo.InvariantCulture) + " GB",
-    };
+        double step = kind == SystemKind.Windows ? 1024 : 1000;
+        return bytes switch
+        {
+            null => "",
+            { } few when few < step => few + " B",
+            { } some when some < step * step => (some / step).ToString("0", CultureInfo.InvariantCulture) + " KB",
+            { } many when many < step * step * step => (many / step / step).ToString(many < step * step * 100 ? "0.#" : "0", CultureInfo.InvariantCulture) + " MB",
+            { } large => (large / step / step / step).ToString("0.##", CultureInfo.InvariantCulture) + " GB",
+        };
+    }
 
     public static string TrashName(UninstallEngine engine) => engine.Computer.Kind == SystemKind.Windows ? "Recycle Bin" : "Trash";
 }
@@ -189,7 +194,7 @@ internal sealed class CommandWork(Func<UninstallEngine> make, CommandHost host, 
 
         int wide = Math.Clamp(apps.Select(app => app.Name.Length).DefaultIfEmpty(0).Max(), 10, 44);
         foreach (var app in apps)
-            Result(Shown(app), $"{Cut(app.Name, wide)}  {Cut(app.Version ?? "", 16)}  {Commands.Size(app.SizeBytes),9}  {Day(app.InstalledOn),-10}  {app.Source.ToString().ToLowerInvariant()}{(app.IsProtected ? ", stays" : "")}".TrimEnd());
+            Result(Shown(app), $"{Cut(app.Name, wide)}  {Cut(app.Version ?? "", 16)}  {Commands.Size(app.SizeBytes, Engine.Computer.Kind),9}  {Day(app.InstalledOn),-10}  {app.Source.ToString().ToLowerInvariant()}{(app.IsProtected ? ", stays" : "")}".TrimEnd());
         if (apps.Count == 0 && text.Length > 0)
             run.Fail(text, "No app or maker has that in its name.");
         else
@@ -280,11 +285,11 @@ internal sealed class CommandWork(Func<UninstallEngine> make, CommandHost host, 
 
     // What belongs to them
 
-    private static void Show(IReadOnlyList<Leftover> leftovers, IReadOnlyList<Leftover> chosen, Action<string> say)
+    private void Show(IReadOnlyList<Leftover> leftovers, IReadOnlyList<Leftover> chosen, Action<string> say)
     {
         foreach (var leftover in leftovers)
         {
-            say($"[{(chosen.Contains(leftover) ? "x" : " ")}] {leftover.Path}  {Commands.Size(leftover.SizeBytes)}".TrimEnd());
+            say($"[{(chosen.Contains(leftover) ? "x" : " ")}] {leftover.Path}  {Commands.Size(leftover.SizeBytes, Engine.Computer.Kind)}".TrimEnd());
             say($"    {leftover.Reason}");
         }
     }
@@ -297,7 +302,7 @@ internal sealed class CommandWork(Func<UninstallEngine> make, CommandHost host, 
         {
             var app = found.SizeBytes is null ? found with { SizeBytes = await Engine.MeasureAsync(found, run.Stop) } : found;
             var lines = new List<string> { app.Name };
-            lines.AddRange(AppTable.Facts(app).Select(fact => $"  {fact.Name,-16}{fact.Value}"));
+            lines.AddRange(AppTable.Facts(app, Engine.Computer.Kind).Select(fact => $"  {fact.Name,-16}{fact.Value}"));
             Result(new { App = Shown(app), app.Website, app.SystemName, app.RegistryKey, app.UninstallCommand, CanBeChanged = UninstallEngine.CanChange(app) }, string.Join(Environment.NewLine, lines));
         }
     }

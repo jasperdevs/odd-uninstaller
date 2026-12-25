@@ -28,6 +28,8 @@ Fixed
 - What is ticked stays ticked when you remove something else
 - On a Mac, the title of the page now follows a removal until it is done
 - On a Mac, copying and pasting work in the search box, and Command and Q asks when something is still going on
+- On a Mac and on Linux, the commands count sizes as the window and the system do
+- Buttons take the right color when the computer changes to dark or light
 - On Linux, the bar of the desktop no longer takes the window for OddSnap
 
 ## 0.1.0

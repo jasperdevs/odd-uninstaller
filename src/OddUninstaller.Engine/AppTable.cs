@@ -27,11 +27,11 @@ public static class AppTable
     }
 
     /// <summary>In English, with a value for each that is known.</summary>
-    public static IReadOnlyList<(string Name, string Value)> Facts(InstalledApp app)
+    public static IReadOnlyList<(string Name, string Value)> Facts(InstalledApp app, SystemKind kind)
     {
         (string, string?)[] all =
         [
-            ("Version", app.Version), ("Publisher", app.Publisher), ("Size", Commands.Size(app.SizeBytes)), ("Installed", Day(app.InstalledOn)), ("Last used", Day(app.LastUsed)),
+            ("Version", app.Version), ("Publisher", app.Publisher), ("Size", Commands.Size(app.SizeBytes, kind)), ("Installed", Day(app.InstalledOn)), ("Last used", Day(app.LastUsed)),
             ("Source", app.Source.ToString().ToLowerInvariant()), ("Folder", app.Location), ("Website", app.Website), ("System name", app.SystemName), ("Registry", app.RegistryKey),
             ("Uninstaller", app.MsiProductCode is { } code ? "msiexec /x " + code : app.UninstallCommand), ("Id", app.Id), ("Stays because", app.ProtectedBecause),
         ];
