@@ -171,9 +171,27 @@ public partial class MainWindow
         var about = Parts.Text(size > 0 ? $"{count}, {Parts.Size(size)}" : count, wrap: false);
         about.VerticalAlignment = VerticalAlignment.Center;
         var row = WindowParts.Row(8, WindowParts.InOrder(WindowParts.Answer("Clear", _list.ClearTicks), WindowParts.Answer("Remove", () => _ = StartRemovalAsync(ticked), does: true)));
+        if (_narrow != true && TerminalCommand.IsOn)
+        {
+            var copy = WindowParts.Answer("Copy as command", () => CopyText(CommandFor(ticked)));
+            copy.Margin = new Thickness(0, 0, 8, 0);
+            row = WindowParts.Row(0, copy, row);
+        }
+
         DockPanel.SetDock(row, Dock.Right);
         SelectionBar.Child = new DockPanel { Children = { row, about } };
     }
+
+    /// <summary>Tests take the text here, because the clipboard belongs to the person at the computer.</summary>
+    internal Action<string> CopyText { get; set; } = Parts.Copy;
+
+    /// <summary>What does the same in a terminal. An app that shares its name with another one goes by its id.</summary>
+    internal string CommandFor(IReadOnlyList<InstalledApp> apps) => $"{CommandHelp.Program} remove " + string.Join(' ', apps.Select(app => Quoted(_apps.Count(other => other.Name.Equals(app.Name, StringComparison.OrdinalIgnoreCase)) > 1 ? app.Id : app.Name)));
+
+    /// <summary>In quotes that every shell takes as they are. On Windows a name has no " in it, and ' doubled is only for PowerShell.</summary>
+    private static string Quoted(string word) => word.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-') && word[0] != '-' ? word
+        : OperatingSystem.IsWindows() ? word.IndexOfAny(['$', '`']) >= 0 ? "'" + word.Replace("'", "''") + "'" : "\"" + word + "\""
+        : "'" + word.Replace("'", "'\\''") + "'";
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
     {

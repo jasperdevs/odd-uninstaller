@@ -37,6 +37,12 @@ case $rid in
 win-*)
     download=App-OddUninstaller-Setup-$processor.exe
     dotnet publish src/OddUninstaller -c Release -r "$rid" -p:PublishSingleFile=true "-p:Version=$version" -o "$work/publish"
+    # What people type in a terminal. In a folder of its own, because Windows takes its name for that of the app.
+    [ "$processor" = arm64 ] && target=aarch64-pc-windows-msvc || target=x86_64-pc-windows-msvc
+    rustup target add "$target"
+    (cd core && cargo build --release --locked --target "$target" -p odduninstaller)
+    mkdir "$work/publish/command"
+    cp "core/target/$target/release/odduninstaller.exe" "$work/publish/command/"
     [ -z "${WINDOWS_SIGN_PARAMS:-}" ] || options+=(--signParams "$WINDOWS_SIGN_PARAMS")
     vpk pack "${options[@]}" --packDir "$work/publish" --mainExe OddUninstaller.exe --icon src/OddUninstaller/Assets/odduninstaller.ico --framework "net9.0-$processor-desktop"
     mv "$made"/*-Setup.exe "$out/$download"

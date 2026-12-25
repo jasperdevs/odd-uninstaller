@@ -76,14 +76,20 @@ internal static class Updates
     }
 
     /// <summary>The same from a terminal. The newer version is put in place when this one has ended.</summary>
-    public static async Task<int> RunAsync(System.IO.TextWriter output)
+    public static async Task<int> RunAsync(bool onlyLook, System.IO.TextWriter output)
     {
         try
         {
+            if (onlyLook)
+            {
+                await output.WriteLineAsync(await CheckAsync() is { } newer ? $"There is version {newer}. odduninstaller update installs it." : $"{Version} is the newest version.");
+                return 0;
+            }
+
             var manager = Manager();
             if (!manager.IsInstalled)
             {
-                await output.WriteLineAsync($"This copy was not installed, so it can't update itself. Get the newest one from {Website}");
+                await Console.Error.WriteLineAsync($"This copy was not installed, so it can't update itself. Get the newest one from {Website}");
                 return 1;
             }
 
@@ -101,7 +107,7 @@ internal static class Updates
         catch (Exception ex)
         {
             Log.Error("updates.command", ex);
-            await output.WriteLineAsync(ex.Message);
+            await Console.Error.WriteLineAsync(ex is System.Net.Http.HttpRequestException { StatusCode: System.Net.HttpStatusCode.NotFound } ? "There is no release to compare with." : ex.Message);
             return 1;
         }
     }

@@ -17,19 +17,16 @@ public partial class App : Application
     public static int Main(string[] args)
     {
         // Setup starts the app for a moment while it installs, updates or removes it. Velopack answers and ends it.
-        Velopack.VelopackApp.Build().Run();
+        var setup = Velopack.VelopackApp.Build();
+        OnSetup(setup);
+        setup.Run();
         if (args is [WindowsElevation.Switch, var pipe, var hash])
             return WindowsElevation.ServeAsync(pipe, hash, Computer.Real()).GetAwaiter().GetResult();
-        if (args is ["update"])
+        // "cli" is what odduninstaller puts in front, so that it never opens a window by itself.
+        if (args is ["cli", ..] || CommandLine.IsCommand(args))
         {
             UseTerminal();
-            return Updates.RunAsync(Console.Out).GetAwaiter().GetResult();
-        }
-
-        if (CommandLine.IsCommand(args))
-        {
-            UseTerminal();
-            return CommandLine.RunAsync(args, CreateEngine(), Console.Out, Console.In).GetAwaiter().GetResult();
+            return CommandPrompt.Run(args is ["cli", ..] ? args[1..] : args, CreateEngine());
         }
 
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Error("app", e.ExceptionObject as Exception ?? new InvalidOperationException("Unknown"));
@@ -48,6 +45,11 @@ public partial class App : Application
     private string[] _dropped = [];
 
     static partial void PrepareSystem();
+
+    static partial void OnFirstWindow(bool isNew);
+
+    /// <summary>What else happens when it is installed or removed.</summary>
+    static partial void OnSetup(Velopack.VelopackApp setup);
 
     /// <summary>The app has no terminal of its own on Windows, and uses that of the program that started it.</summary>
     static partial void UseTerminal();
@@ -81,6 +83,7 @@ public partial class App : Application
         ApplyFluentControlTheme();
         Theme.Changed += ApplyFluentControlTheme;
         LocalizationService.PublishUiFontResources();
+        OnFirstWindow(_settings.IsNew);
         new OddUninstaller.UI.MainWindow(CreateEngine(), _settings, _dropped).Show();
     }
 }

@@ -68,10 +68,30 @@ public partial class MainWindow
         SettingsList.Children.Add(Parts.Card(this, "\uE8D2", Parts.T("Size of the interface"), Parts.T("How large text and buttons are, on top of the setting of the system."), scales));
         SettingsList.Children.Add(Parts.Card(this, "\uE945", Parts.T("No animations"), Parts.T("Pages and menus are there at once."), Switch(_settings.DisableAnimations, on => Motion.Disabled = _settings.DisableAnimations = on)));
 
+        if (TerminalCommand.IsPossible)
+        {
+            SettingsList.Children.Add(WindowParts.Heading("Terminal"));
+            SettingsList.Children.Add(Parts.Card(this, "\uE756", Parts.T("Command in every terminal"), Parts.T("Type odduninstaller help in a new terminal to see what it can do."), CommandSwitch()));
+        }
+
         SettingsList.Children.Add(WindowParts.Heading("Updates"));
         SettingsList.Children.Add(Parts.Card(this, "\uE895", Parts.T("Look for updates"), Parts.T("Asks GitHub for the number of the newest version when the app opens. Nothing else is sent."), Switch(_settings.CheckForUpdates, on => _settings.CheckForUpdates = on)));
         SettingsList.Children.Add(Parts.Card(this, "\uE789", Parts.T("Show what is new"), Parts.T("Gets the news of the version from GitHub, once after an update."), Switch(_settings.ShowNewsAfterUpdate, on => _settings.ShowNewsAfterUpdate = on)));
     }
+
+    /// <summary>The switch says what is so, also when the system did not let it be changed.</summary>
+    private FrameworkElement CommandSwitch() => Switch(TerminalCommand.IsOn, on =>
+    {
+        try
+        {
+            TerminalCommand.Set(on);
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            Log.Error("terminal", ex);
+            Tell("It couldn't be changed", ex.Message);
+        }
+    });
 
     /// <summary>English, and every language that has a file.</summary>
     private static List<(string Code, string Name)> LanguagesInTheApp() => [.. LocalizationService.Languages

@@ -26,6 +26,16 @@ public partial class App
         ApplyFluentControlTheme();
     }
 
+    /// <summary>
+    /// Nothing runs here when the app is installed: it is only a file. So the command comes with the first window. Later it
+    /// is only made again when the app was moved, and not when somebody turned it off.
+    /// </summary>
+    static partial void OnFirstWindow(bool isNew)
+    {
+        if (isNew || OddUninstaller.Services.TerminalCommand.IsSomewhereElse)
+            OddUninstaller.Services.TerminalCommand.Try(on: true);
+    }
+
     /// <summary>The controls look like those of the system, in its light or dark mode and its accent.</summary>
     internal static void ApplyFluentControlTheme()
     {

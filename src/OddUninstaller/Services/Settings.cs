@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using OddUninstaller.Engine;
 
 namespace OddUninstaller.Services;
@@ -28,6 +29,7 @@ internal sealed class Settings
             if (File.Exists(AppPaths.SettingsFile))
             {
                 var settings = JsonSerializer.Deserialize<Settings>(File.ReadAllText(AppPaths.SettingsFile), Json) ?? new Settings();
+                settings._before = settings.Values();
                 if (!Enum.IsDefined(settings.Sort))
                     settings.Sort = SortBy.Name;
                 return settings;
@@ -38,17 +40,35 @@ internal sealed class Settings
             Log.Error("settings.load", ex);
         }
 
-        return new Settings { IsNew = true };
+        var fresh = new Settings { IsNew = true };
+        fresh._before = fresh.Values();
+        return fresh;
     }
+
+    private JsonObject? _before;
+
+    private JsonObject Values() => JsonSerializer.SerializeToNode(this, Json)!.AsObject();
 
     /// <summary>There were no settings yet: somebody is here for the first time.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public bool IsNew { get; private set; }
+
+    private static JsonObject OnDisk()
+    {
+        try { return File.Exists(AppPaths.SettingsFile) && JsonNode.Parse(File.ReadAllText(AppPaths.SettingsFile)) is JsonObject all ? all : []; }
+        catch (JsonException) { return []; }
+    }
 
     public void Save()
     {
         try
         {
-            Files.WriteWhole(AppPaths.SettingsFile, JsonSerializer.Serialize(this, Json));
+            // A command can have changed something while the window was open. Only what changed here is written over it.
+            var (all, now) = (OnDisk(), Values());
+            foreach (var (name, value) in now)
+                if (!all.ContainsKey(name) || _before is null || !JsonNode.DeepEquals(value, _before[name]))
+                    all[name] = value?.DeepClone();
+            Files.WriteWhole(AppPaths.SettingsFile, all.ToJsonString(Json));
+            _before = now;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

@@ -8,7 +8,7 @@ namespace OddUninstaller.Tests;
 /// <summary>What the windows say is in Localization/en.json, so that it can be translated.</summary>
 public partial class TextTests
 {
-    private static string Source([CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, ".."));
+    internal static string Source([CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, ".."));
 
     [GeneratedRegex("""@"[^"]*"|(?<before>[\w.]*\(|\$|)"(?<text>(?:[^"\\]|\\.)*)["]""")]
     private static partial Regex Literal();
@@ -29,7 +29,7 @@ public partial class TextTests
         foreach (string file in Files("OddUninstaller", "*.cs").Concat(Files("OddUninstaller.Desktop", "*.cs")).Concat(Files("OddUninstaller.Engine", "*.cs")))
         {
             // The command line is English only, and so is what is written to the log.
-            if (Path.GetFileName(file) is "CommandLine.cs" or "Log.cs" or "Updates.cs")
+            if (Path.GetFileName(file) is "CommandLine.cs" or "CommandHelp.cs" or "CommandPrompt.cs" or "Log.cs" or "Updates.cs")
                 continue;
             foreach (string line in File.ReadLines(file).Where(line => !line.TrimStart().StartsWith("//", StringComparison.Ordinal)))
                 foreach (Match match in Literal().Matches(line).Where(match => match.Groups["text"].Length > 0 && match.Groups["before"].Value != "$"))

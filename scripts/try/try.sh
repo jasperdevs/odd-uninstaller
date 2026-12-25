@@ -31,6 +31,8 @@ Windows)
     "$old"/App-OddUninstaller-Setup-*.exe --silent
     home=$(cygpath "$LOCALAPPDATA")
     app=$home/JasperDevs.OddUninstaller/current/OddUninstaller.exe
+    command=$home/JasperDevs.OddUninstaller/current/command/odduninstaller.exe
+    in_path() { powershell -NoProfile -Command "[Environment]::GetEnvironmentVariable('Path','User')" | grep -qi 'JasperDevs.OddUninstaller.current.command'; }
     feed=$(cygpath -w "$new")
     sudo=()
     ;;
@@ -42,6 +44,7 @@ macOS)
     hdiutil detach "$RUNNER_TEMP/image"
     codesign --verify --deep --strict /Applications/OddUninstaller.app
     app=/Applications/OddUninstaller.app/Contents/MacOS/OddUninstaller
+    in_path() { bash -lc 'command -v odduninstaller' > /dev/null; }
     feed=$new
     sudo=()
     ;;
@@ -53,6 +56,8 @@ Linux)
     cp "$old"/App-OddUninstaller-Linux-*.AppImage "$app"
     chmod +x "$app"
     feed=$new
+    # A new account has this folder in its PATH as soon as it is there.
+    in_path() { PATH="$HOME/.local/bin:/usr/bin:/bin" command -v odduninstaller > /dev/null; }
     # There is nobody here to type a password, so the package manager is asked by an administrator.
     sudo=(sudo)
     ;;
@@ -66,8 +71,18 @@ check "the window stays open" kill -0 $window
 kill $window || true
 sleep 2
 
+say "The command that comes with it"
+[ -n "${command:-}" ] || command=$(ls /opt/homebrew/bin/odduninstaller /usr/local/bin/odduninstaller "$HOME/.local/bin/odduninstaller" 2>/dev/null | head -1)
+check "a new terminal finds it" in_path
+check "it answers" test "$("$command" --version | tr -d '\r\n')" = 0.0.1
+"$command" settings command off
+check "it can be turned off" not in_path
+"$app" cli settings command on
+check "it can be turned on again" in_path
+
 say "Update it"
-ODDUNINSTALLER_UPDATES=$feed "$app" update
+check "it sees the newer version" grep -q "$version" <(ODDUNINSTALLER_UPDATES=$feed "$command" update --check)
+ODDUNINSTALLER_UPDATES=$feed "$command" update
 check "the update is in place" until_version "$version"
 "$app" & window=$!
 look 2-updated 12
@@ -102,6 +117,38 @@ macOS)
 esac
 du -m "$new"/App-*
 
+# From here on, what is typed is what people type.
+app_file=$app app=$command
+
+say "Every command"
+code() { local expected=$1; shift; "$app" "$@" < /dev/null > "$RUNNER_TEMP/out.txt" 2> "$RUNNER_TEMP/err.txt"; local got=$?; [ $got = "$expected" ] || { echo "code $got"; head -5 "$RUNNER_TEMP/out.txt" "$RUNNER_TEMP/err.txt"; return 1; }; }
+json() { [ "$RUNNER_OS" = Windows ] && local python=python || local python=python3; "$app" "$@" --json | "$python" -c 'import json,sys; print(len(json.load(sys.stdin)))' > /dev/null; }
+check "no words show the help" code 0
+check "a word it doesn't know is a mistake" code 2 frobnicate
+for word in list leftovers remove history undo forget settings update news open about completions; do
+    check "help $word" code 0 help $word
+done
+for words in list "list --sizes --sort size" history settings about; do
+    check "$words as JSON" json $words
+done
+check "about" code 0 about
+check "history" code 0 history
+check "nothing to put back" code 1 undo --yes
+check "nothing to forget" code 1 forget nothing --yes
+check "a setting" code 0 settings animations off
+check "it stays" test "$("$app" settings animations | tr -d '\r\n')" = off
+check "and back" code 0 settings animations on
+for shell in powershell bash zsh fish; do check "completions $shell" code 0 completions $shell; done
+check "bash takes its completions" bash -n <("$app" completions bash | tr -d '\r')
+news() { code 0 news > /dev/null || code 1 news; } # a version that isn't out has none
+check "news" news
+"$app" open
+sleep 8
+running() { if [ "$RUNNER_OS" = Windows ]; then tasklist | grep -qi OddUninstaller.exe; else pgrep -f "[O]ddUninstaller" > /dev/null; fi; }
+check "open shows the window" running
+if [ "$RUNNER_OS" = Windows ]; then taskkill //F //IM OddUninstaller.exe > /dev/null || true; else pkill -f "[O]ddUninstaller" || true; fi
+sleep 2
+
 say "The list"
 "$app" list | tail -3
 
@@ -114,6 +161,9 @@ remove() { # name, leftover, how to see that it is there...
     mkdir -p "$leftover" "$leftover-of-somebody-else"
     echo hello > "$leftover/settings.txt"
     "$app" leftovers "$name" || true
+    check "a script that doesn't say yes gets no" code 2 remove "$name"
+    check "it shows what it would do" code 0 remove "$name" --dry-run
+    check "that changed nothing" "$@"
     # Only the package manager of Linux needs an administrator. Everything else stays with this account.
     check "it was removed" ${as[@]+"${as[@]}"} "$app" remove "$name" --yes
     check "$name is gone" not "$@"
@@ -184,11 +234,16 @@ say "Remove OddUninstaller itself"
 case $RUNNER_OS in
 Windows)
     "$home/JasperDevs.OddUninstaller/Update.exe" --uninstall --silent || true
-    for _ in $(seq 30); do [ -e "$app" ] || break; sleep 1; done
-    check "it is gone" not test -e "$app"
+    for _ in $(seq 30); do [ -e "$app_file" ] || break; sleep 1; done
+    check "it is gone" not test -e "$app_file"
+    check "the command is gone" not in_path
     check "Windows does not list it" not reg query 'HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\JasperDevs.OddUninstaller'
     ;;
-*) ls -l "$app" ;;
+*)
+    "$app" settings command off
+    check "the command is gone" not in_path
+    ls -l "$app_file"
+    ;;
 esac
 
 exit $failed

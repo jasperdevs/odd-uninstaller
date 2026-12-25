@@ -302,9 +302,27 @@ public class WindowTests
         Assert.True(system.Engine.History.Load().Single().Items.All(item => item.Restored));
     });
 
+    [Fact]
+    public void ShowsTheCommandForWhatIsTicked() => AppThread.Run(() =>
+    {
+        using var system = Demo.Create(SystemKind.Windows);
+        var window = Open(system, SystemKind.Windows, dark: false);
+        try
+        {
+            string quote = OperatingSystem.IsWindows() ? "\"" : "'";
+            Assert.Equal($"odduninstaller remove Inkwell {quote}Kiln Editor{quote}", window.CommandFor([.. window.Apps.Where(app => app.Name is "Inkwell" or "Kiln Editor")]));
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
     [Theory, InlineData(true), InlineData(false)]
     public void NeverSaysRemovedWhenItIsStillThere(bool locked) => AppThread.Run(() =>
     {
+        if (locked && !OperatingSystem.IsWindows())
+            return; // elsewhere an open file can be moved
         using var system = Demo.Create(SystemKind.Windows);
         string program = system.Write("Tools/Zephyr Tool/ZephyrTool.exe");
         system.Write("home/me/AppData/Local/Zephyr Tool/x.txt");
