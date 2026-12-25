@@ -167,7 +167,7 @@ const factPictures: [string, ReactNode][] = [
 
 export const FactPicture = ({ of }: { of: number }) => {
   const [color, picture] = factPictures[of - 1];
-  return <Moving name="fact-picture"><svg viewBox="0 0 100 100"><path fill={color} d="M0 0h100v100H0z" />{picture}</svg></Moving>;
+  return <Moving name="fact-picture"><svg viewBox="0 0 100 100"><path fill={color} d="M0 -50h100v200H0z" />{picture}</svg></Moving>;
 };
 
 /** Next to the questions: a tile for each, which opens it. The questions themselves do the same for a keyboard. */

@@ -48,7 +48,7 @@ export default function Layout() {
           <nav aria-label={t("nav.primary")}>
             <NavLink to="/downloads/">{t("nav.downloads")}</NavLink>
             <NavLink to="/donate/">{t("nav.donate")}</NavLink>
-            <a href={discord} target="_blank" rel="noopener noreferrer" className="wide-only" aria-label="Discord" title="Discord"><DiscordIcon /></a>
+            <a href={discord} target="_blank" rel="noopener noreferrer" aria-label="Discord"><DiscordIcon /></a>
             <a href={repo} target="_blank" rel="noopener noreferrer" aria-label="GitHub"><GitHubIcon /></a>
           </nav>
         </div>

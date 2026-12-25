@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import FeaturePicture from "./FeaturePicture";
 import { usePlayback } from "./Playback";
-import { featureGroups, featureText, SHOW_FOR, type Feature } from "../data/features";
+import { featureGroups, featureText, pictureOf, SHOW_FOR, type Feature } from "../data/features";
 import { t } from "../i18n";
 
 const all = featureGroups.flatMap((group) => group.features);
@@ -33,7 +33,7 @@ export default function FeatureBrowser() {
 
   const ready = () => {
     setLoaded(feature.id);
-    if (playback.playing) new Image().src = `${import.meta.env.BASE_URL}assets/site/${after(feature).id}.webp`;
+    if (playback.playing) new Image().src = pictureOf(after(feature), true);
   };
 
   return (
@@ -53,7 +53,7 @@ export default function FeatureBrowser() {
               {item === feature && playback.playing && loaded === item.id && (
                 <span
                   className={`until-next ${seen ? "" : "waiting"}`}
-                  style={{ animationDuration: `${SHOW_FOR}ms` }}
+                  style={{ animationDuration: `${item.ms ?? SHOW_FOR}ms` }}
                   onAnimationEnd={() => setFeature(after(item))}
                 />
               )}
@@ -62,7 +62,7 @@ export default function FeatureBrowser() {
         ))}
       </ul>
       <div ref={shown} className="feature-shown">
-        <FeaturePicture key={feature.id} feature={feature} playback={playback} onLoad={ready} />
+        <FeaturePicture key={feature.id} feature={feature} always onLoad={ready} />
         <div className="feature-texts" aria-live={playback.playing ? "off" : "polite"}>
           {all.map((item) => (
             <div key={item.id} className={item === feature ? "current" : undefined}>

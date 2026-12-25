@@ -81,7 +81,7 @@ function structured() {
         ...(released && { softwareVersion: releases[0].tag_name.replace(/^v/, ""), datePublished: releases[0].published_at.slice(0, 10), releaseNotes: releases[0].html_url }),
         downloadUrl: `${site}downloads/`, license: "https://www.gnu.org/licenses/gpl-3.0.html",
         isAccessibleForFree: true, offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
-        image: `${site}assets/site/icon-512.png`, screenshot: ["apps", "leftovers", "history"].map((name) => `${site}assets/site/${name}.webp`),
+        image: `${site}assets/site/icon-512.png`, screenshot: ["apps", "leftovers", "history"].map((name) => `${site}assets/site/${name}-still.webp`),
         featureList: features.map(([name]) => name), sameAs: [repo], author: { "@type": "Person", name: "jasperdevs", url: "https://github.com/jasperdevs" },
       },
       { "@type": "FAQPage", "@id": `${site}#questions`, inLanguage: "en", mainEntity: questions.map(([name, text]) => ({ "@type": "Question", name, acceptedAnswer: { "@type": "Answer", text: text.replace(/[[\]]/g, "") } })) },
@@ -100,9 +100,13 @@ const canonical = `<link rel="canonical" href="${site}" />`;
 const openGraphUrl = `<meta property="og:url" content="${site}" />`;
 const attribute = (text) => escape(text).replace(/"/g, "&quot;");
 
-// The file of the font is asked for right away, not after the styles have been read.
-const font = (await readdir(path.join(docsDir, "assets"))).find((name) => /^onest-latin-wght-normal-.*\.woff2$/.test(name));
-const early = font ? `<link rel="preload" href="${base}assets/${font}" as="font" type="font/woff2" crossorigin />` : "";
+// The files of the fonts are asked for right away, not after the styles have been read.
+const built = await readdir(path.join(docsDir, "assets"));
+const early = [/^onest-latin-wght-normal-.*\.woff2$/, /^Oddface-Regular-.*\.woff2$/].map((font) => {
+  const file = built.find((name) => font.test(name));
+  if (!file) throw new Error(`The site has no ${font}`);
+  return `<link rel="preload" href="${base}assets/${file}" as="font" type="font/woff2" crossorigin />`;
+}).join("\n    ");
 
 function write({ path: page, title, about, text }) {
   let out = swap(html, canonical, `<link rel="canonical" href="${site}${page}" />\n    ${early}`);
@@ -121,7 +125,7 @@ for (const page of pages) await save(page.path, write(page));
 
 // The text of the blog is in the page itself, where it can be read before the script has drawn the rest.
 const blogAbout = "Guides and comparisons about removing apps on Windows, Mac, and Linux.";
-const card = ({ about }) => `<article class="post-card"><img src="${base}assets/site/${about.picture}.webp" alt="" width="1200" height="800" loading="lazy" /><div><p class="kind">${about.group}</p><h2><a href="${base}blog/${about.slug}/">${escape(about.title)}</a></h2><p>${escape(about.description)}</p><p class="when">${dateText(about.updated)}</p></div></article>`;
+const card = ({ about }) => `<article class="post-card"><img src="${base}assets/site/${about.picture}-still.webp" alt="" width="1200" height="800" loading="lazy" /><div><p class="kind">${about.group}</p><h2><a href="${base}blog/${about.slug}/">${escape(about.title)}</a></h2><p>${escape(about.description)}</p><p class="when">${dateText(about.updated)}</p></div></article>`;
 function writeEnglish(page, title, about, structure, body) {
   let out = swap(html, canonical, [`<link rel="canonical" href="${site}${page}" />`, `<link rel="alternate" type="application/rss+xml" title="OddUninstaller" href="${site}blog/feed.xml" />`, early].join("\n    "));
   out = swap(out, openGraphUrl, `<meta property="og:url" content="${site}${page}" />`);
@@ -138,7 +142,7 @@ await save("blog", writeEnglish("blog/", "Blog - OddUninstaller", blogAbout,
 for (const { about, html: text } of posts) {
   const page = `blog/${about.slug}/`, asked = questionsIn(text);
   await save(`blog/${about.slug}`, writeEnglish(page, `${about.title} - OddUninstaller`, about.description, [
-    { "@type": "BlogPosting", headline: about.title, description: about.description, url: `${site}${page}`, mainEntityOfPage: `${site}${page}`, datePublished: about.date, dateModified: about.updated, inLanguage: "en", image: `${site}assets/site/${about.picture}.webp`, author: publisher, publisher },
+    { "@type": "BlogPosting", headline: about.title, description: about.description, url: `${site}${page}`, mainEntityOfPage: `${site}${page}`, datePublished: about.date, dateModified: about.updated, inLanguage: "en", image: `${site}assets/site/${about.picture}-still.webp`, author: publisher, publisher },
     crumbs(["OddUninstaller", ""], ["Blog", "blog/"], [about.title, page]),
     ...(asked.length ? [{ "@type": "FAQPage", mainEntity: asked.map(([name, answer]) => ({ "@type": "Question", name, acceptedAnswer: { "@type": "Answer", text: answer } })) }] : []),
   ], `<article class="wrap post"><header class="post-header"><p class="kind"><a href="${base}blog/">Blog</a> / ${about.group}</p><h1>${escape(about.title)}</h1><p class="intro">${escape(about.description)}</p><p class="by">OddUninstaller<span>${dateText(about.updated)}</span><span>${about.minutes} min read</span></p></header><div class="post-text">${text}</div></article>`));

@@ -7,12 +7,12 @@ import Comparison, { Sources } from "../components/Comparison";
 import FeatureBrowser from "../components/FeatureBrowser";
 import FeaturePicture from "../components/FeaturePicture";
 import HeroDemo from "../components/HeroDemo";
-import { DownloadIcon, GitHubIcon } from "../components/Icons";
+import { DownloadIcon, GitHubIcon, systemIcons } from "../components/Icons";
 import { Name } from "../components/Logo";
 import { BigLogo, FactPicture, OddOneOut, QuestionTiles, Swept, SweptLine } from "../components/Patterns";
 import StickerPile from "../components/StickerPile";
 import { featureText, highlights } from "../data/features";
-import { here, isForThisProcessor, isProgram, systemOf } from "../data/systems";
+import { here, isForThisProcessor, isProgram, systemOf, systems } from "../data/systems";
 import { discord } from "../components/Layout";
 import { linked, start, t } from "../i18n";
 
@@ -67,8 +67,12 @@ export default function Home() {
         watch.unobserve(target);
       }
     }, { rootMargin: "0px 0px -22% 0px", threshold: 1 });
-    document.querySelectorAll(".section > h2, .split h2, .about h2").forEach((heading) => watch.observe(heading));
-    return () => watch.disconnect();
+    // Not before the letters are there, because the frame is as wide as they are.
+    let gone = false;
+    document.fonts.load("1em Oddface").catch(() => undefined).then(() => {
+      if (!gone) document.querySelectorAll(".section > h2, .split h2, .about h2").forEach((heading) => watch.observe(heading));
+    });
+    return () => { gone = true; watch.disconnect(); };
   }, []);
 
   return (
@@ -78,6 +82,9 @@ export default function Home() {
         <h1>{t("home.tagline")}</h1>
         <p>{t("home.desc")}</p>
         <GetButtons href={download} ready={releases.length > 0} />
+        <ul className="systems">
+          {systems.map((system) => <li key={system}><Link to="/downloads/">{systemIcons[system]}{system}</Link></li>)}
+        </ul>
       </HeroDemo>
 
       <section className="wrap highlights">

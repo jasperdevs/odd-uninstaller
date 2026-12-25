@@ -1,41 +1,33 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import { systemIcons } from "./Icons";
 import { PlaybackButton, usePlayback } from "./Playback";
 import { Swept } from "./Patterns";
-import { here, systems, type System } from "../data/systems";
 import { t } from "../i18n";
 
 const files = `${import.meta.env.BASE_URL}assets/site/demo-`;
 
 /** The step it belongs to, how long it is shown in seconds, and what gets pressed in the end: where that is, in percent. */
 type Scene = { step: 1 | 2 | 3; long: number; at: [number, number]; quiet?: boolean };
-const scenes = (remove: [number, number], clean: [number, number], back: [number, number]): Scene[] => [
-  { step: 1, long: 2.2, at: remove },
-  { step: 2, long: 2.8, at: [66, 62], quiet: true },
-  { step: 2, long: 2.2, at: clean },
-  { step: 3, long: 2.2, at: back },
-  { step: 3, long: 2.4, at: [66, 62], quiet: true },
+const film: Scene[] = [
+  { step: 1, long: 2.2, at: [93.2, 77.4] },
+  { step: 2, long: 2.8, at: [82, 56], quiet: true },
+  { step: 2, long: 2.2, at: [94.4, 96.7] },
+  { step: 3, long: 2.2, at: [82.4, 96.7] },
+  { step: 3, long: 2.4, at: [82, 56], quiet: true },
 ];
-const films: Record<System, Scene[]> = {
-  Windows: scenes([89.6, 83.6], [81.3, 96.2], [92, 96.2]),
-  Mac: scenes([91, 79.7], [92.4, 96.2], [80.8, 96.2]),
-  Linux: scenes([90.9, 77.2], [92.2, 96], [78, 96]),
-};
 
-/** What it is, and the app at work below, in pictures of its window that the tests of the app take. */
+/** What it is, and the app at work below, in pictures of its real window on a Mac. */
 export default function HeroDemo({ children }: { children: ReactNode }) {
   const { playing, toggle } = usePlayback();
-  const [system, setSystem] = useState<System>(here ?? "Windows");
-  const [now, setNow] = useState(playing ? 0 : 3);
+  const [now, setNow] = useState(playing ? 0 : 1);
   const [pressed, setPressed] = useState(false);
-  const film = films[system], scene = film[now];
+  const scene = film[now];
 
   useEffect(() => {
     if (!playing) return;
     const press = scene.quiet ? 0 : setTimeout(() => setPressed(true), scene.long * 1000 - 220);
     const next = setTimeout(() => { setPressed(false); setNow((now + 1) % film.length); }, scene.long * 1000);
     return () => { clearTimeout(press); clearTimeout(next); setPressed(false); };
-  }, [playing, now, film, scene]);
+  }, [playing, now, scene]);
 
   return (
     <section className="desktop">
@@ -43,19 +35,8 @@ export default function HeroDemo({ children }: { children: ReactNode }) {
         <Swept />
         <div className="desktop-text on-color">{children}</div>
         <div className="desktop-screen">
-          <div className="demo-looks" role="group" aria-label={t("demo.label")}>
-            {systems.map((name) => <button key={name} type="button" aria-pressed={name === system} onClick={() => { setSystem(name); setNow(playing ? 0 : now); }}>{systemIcons[name]}{name}</button>)}
-          </div>
           <div className="demo" role="img" aria-label={t("demo.about")}>
-            {film.map((_, i) => {
-              const file = (look: string) => `${files}${system.toLowerCase()}-${look}-${i + 1}.webp`;
-              return (
-                <picture key={`${system} ${i}`}>
-                  <source media="(prefers-color-scheme: dark)" srcSet={file("dark")} />
-                  <img className={i === now ? "shown" : undefined} src={file("light")} alt="" width={1410} height={1020} fetchPriority={i ? "low" : "high"} decoding="async" />
-                </picture>
-              );
-            })}
+            {film.map((_, i) => <img key={i} className={i === now ? "shown" : undefined} src={`${files}${i + 1}.webp`} alt="" width={1880} height={1360} fetchPriority={i ? "low" : "high"} decoding="async" />)}
             {playing && (
               <svg className={pressed ? "pointer down" : "pointer"} style={{ left: `${scene.at[0]}%`, top: `${scene.at[1]}%` } as CSSProperties} viewBox="0 0 24 32">
                 <path d="M2 2v23l6-5.500 4.200 9.600 4.600-2-4.200-9.400h8.400z" fill="#14171a" stroke="#fff" strokeWidth="2" strokeLinejoin="round" />

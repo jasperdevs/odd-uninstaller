@@ -1,1 +1,41 @@
-[]
+[
+ {
+  "id": 496934384,
+  "tag_name": "v0.1.0",
+  "published_at": "2026-12-25T04:36:04Z",
+  "body": "The first version.\n\n- One list of everything that is installed, with its size, its date and when you last used it\n- Removes apps with their own uninstaller first, then shows what they left behind\n- Every leftover says why it belongs to the app, and only certain ones are selected\n- Leftovers can be put back from the history\n- Everything also works as a command: `odduninstaller`, in every new terminal\n",
+  "html_url": "https://github.com/jasperdevs/odd-uninstaller/releases/tag/v0.1.0",
+  "assets": [
+   {
+    "name": "App-OddUninstaller-Linux-arm64.AppImage",
+    "size": 46711168,
+    "browser_download_url": "https://github.com/jasperdevs/odd-uninstaller/releases/download/v0.1.0/App-OddUninstaller-Linux-arm64.AppImage"
+   },
+   {
+    "name": "App-OddUninstaller-Linux-x64.AppImage",
+    "size": 48878784,
+    "browser_download_url": "https://github.com/jasperdevs/odd-uninstaller/releases/download/v0.1.0/App-OddUninstaller-Linux-x64.AppImage"
+   },
+   {
+    "name": "App-OddUninstaller-Mac-arm64.dmg",
+    "size": 50398808,
+    "browser_download_url": "https://github.com/jasperdevs/odd-uninstaller/releases/download/v0.1.0/App-OddUninstaller-Mac-arm64.dmg"
+   },
+   {
+    "name": "App-OddUninstaller-Mac-x64.dmg",
+    "size": 52859252,
+    "browser_download_url": "https://github.com/jasperdevs/odd-uninstaller/releases/download/v0.1.0/App-OddUninstaller-Mac-x64.dmg"
+   },
+   {
+    "name": "App-OddUninstaller-Setup-arm64.exe",
+    "size": 8689561,
+    "browser_download_url": "https://github.com/jasperdevs/odd-uninstaller/releases/download/v0.1.0/App-OddUninstaller-Setup-arm64.exe"
+   },
+   {
+    "name": "App-OddUninstaller-Setup-x64.exe",
+    "size": 8763065,
+    "browser_download_url": "https://github.com/jasperdevs/odd-uninstaller/releases/download/v0.1.0/App-OddUninstaller-Setup-x64.exe"
+   }
+  ]
+ }
+]

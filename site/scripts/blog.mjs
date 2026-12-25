@@ -30,7 +30,7 @@ const marked = new Marked({
     },
     // ![What it shows](leftovers) is one of the site's pictures.
     image({ href, text }) {
-      return `<picture><img src="${base}assets/site/${href}.webp" alt="${escape(text)}" width="1200" height="800" loading="lazy" decoding="async" /></picture>`;
+      return `<picture><img src="${base}assets/site/${href}-still.webp" alt="${escape(text)}" width="1200" height="800" loading="lazy" decoding="async" /></picture>`;
     },
     link({ href, tokens }) {
       const outside = /^https?:/.test(href) ? ' target="_blank" rel="noopener noreferrer"' : "";
