@@ -19,8 +19,9 @@ public static class Moving
     /// <summary>Renames, and never copies: a copy that stops halfway would leave two halves.</summary>
     public static void Rename(string from, string to)
     {
-        // On Windows a link to a folder is a folder itself.
-        bool isFolder = OperatingSystem.IsWindows() ? (File.GetAttributes(from) & FileAttributes.Directory) != 0 : Directory.Exists(from) && !Files.IsLink(from);
+        // A link to a folder counts as one here on every system, and only the link itself is renamed. File.Move does not
+        // find such a link on Linux and macOS.
+        bool isFolder = OperatingSystem.IsWindows() ? (File.GetAttributes(from) & FileAttributes.Directory) != 0 : Directory.Exists(from);
         if (!isFolder)
             File.Move(from, to, overwrite: false);
         else

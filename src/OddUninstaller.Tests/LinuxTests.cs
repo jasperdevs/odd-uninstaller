@@ -143,4 +143,21 @@ public class LinuxTests
         Assert.Equal("a", File.ReadAllText(file));
         Assert.False(File.Exists(note));
     }
+
+    [Theory, InlineData(true), InlineData(false)]
+    public void TheTrashTakesALinkAsItIs(bool leadsSomewhere)
+    {
+        using var system = new StandIn(SystemKind.Linux);
+        string photo = system.Write("photos/1.jpg"), link = system.At("home/me/.config/inkwell");
+        Directory.CreateDirectory(Path.GetDirectoryName(link)!);
+        if (OperatingSystem.IsWindows() || !Links.Make(link, system.At(leadsSomewhere ? "photos" : "nowhere")))
+            Assert.Skip("Links of Linux and macOS.");
+        var trash = new XdgTrash(system.Paths);
+        string kept = trash.Move(link);
+        Assert.False(Files.Exists(link));
+        Assert.True(Files.IsLink(kept));
+        trash.Restore(kept, link);
+        Assert.True(Files.IsLink(link));
+        Assert.True(File.Exists(photo));
+    }
 }

@@ -48,14 +48,17 @@ jobs:
         env:
           ODDUNINSTALLER_REAL: 1
 
+      # One failed step does not hide what the next ones would have said.
       - name: Test the windows
+        if: ${{ !cancelled() }}
         run: dotnet test src/OddUninstaller.Desktop.Tests --logger "console;verbosity=normal"
 
       - name: Test the windows of the Windows version
-        if: runner.os == 'Windows'
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
         run: dotnet test src/OddUninstaller.Windows.Tests --logger "console;verbosity=normal"
 
       - name: Package
+        if: ${{ !cancelled() }}
         run: |
           dotnet tool install -g vpk --version 0.0.1298
           export PATH="$PATH:$HOME/.dotnet/tools"
