@@ -18,7 +18,7 @@ killall Dock || true
 clang -fobjc-arc -framework AppKit -Wl,-undefined,dynamic_lookup -o "$RUNNER_TEMP/screen" scripts/site/screen.m
 "$RUNNER_TEMP/screen" ground "${GROUND:-26272B}" & ground=$!
 trap 'kill $ground 2>/dev/null || true' EXIT
-sleep 6
+sleep 11
 
 dotnet build src/OddUninstaller.Photos -v q -nologo
 photos=$PWD/$(find src/OddUninstaller.Photos/bin -name OddUninstaller.Photos -type f | head -1)
@@ -46,9 +46,16 @@ step 5
 SHOW
 chmod +x "$RUNNER_TEMP/show.sh"
 "$RUNNER_TEMP/screen" terminal "$RUNNER_TEMP/Pictures.terminal" "$RUNNER_TEMP/show.sh"
+shown() { for _ in $(seq 80); do [ -e "$RUNNER_TEMP/shown-$1" ] && return; sleep 0.5; done; return 1; }
 open "$RUNNER_TEMP/Pictures.terminal"
+if ! shown 0; then
+    # Some Macs ask before they start what is in a profile.
+    screencapture -x "$out/screen-terminal-1.png"
+    osascript -e 'tell application "Terminal" to do script "exec bash '"$RUNNER_TEMP/show.sh"'"' -e 'tell application "Terminal" to set current settings of front window to settings set "Pictures"' || true
+    shown 0 || { screencapture -x "$out/screen-terminal-2.png"; echo "Terminal did not start."; exit 1; }
+fi
 for step in 0 1 2 3 4 5; do
-    for _ in $(seq 60); do [ -e "$RUNNER_TEMP/shown-$step" ] && break; sleep 0.5; done
+    shown $step
     sleep 1
     screencapture -x -o -l "$("$RUNNER_TEMP/screen" window Terminal)" "$out/commands-$step.png"
     [ $step = 5 ] && screencapture -x "$out/screen-terminal.png"

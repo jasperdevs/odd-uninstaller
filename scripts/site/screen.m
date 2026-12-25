@@ -1,6 +1,8 @@
-// For mac.sh, on a Mac that nobody uses. "screen terminal <file> <script>" writes a profile of Terminal that starts a script,
-// and "screen window <app>" says the number of the front window of an app. "screen ground <color>" gives that Mac a screen with fine pixels, as those of GitHub have none, and lies
-// behind all windows in one dark grey, so that no glass has a color. That goes on until it is stopped.
+// For mac.sh, on a Mac that nobody uses.
+//   screen terminal <file> <script>   writes a profile of Terminal that starts a script
+//   screen window <app>               says the number of the front window of an app
+//   screen ground <color>             gives that Mac a screen with fine pixels, as those of GitHub have none, and lies behind all
+//                                     windows in one color, so that no glass has another. That goes on until it is stopped.
 //
 // What makes the screen is not in Apple's documents. If a macOS does not have it any more, the pictures are only less sharp.
 #import <AppKit/AppKit.h>
@@ -44,7 +46,11 @@ static void makeScreen(void) {
     settings.hiDPI = 1;
     settings.modes = @[[[NSClassFromString(@"CGVirtualDisplayMode") alloc] initWithWidth:1440 height:900 refreshRate:60]];
     printf("virtual screen %u, %s\n", screen.displayID, [screen applySettings:settings] ? "ready" : "refused");
-    // The first screen is where new windows open.
+}
+
+/// The first screen is where new windows open. Some Macs only listen after a while, and some only when the others show the same.
+static void placeScreen(int attempt) {
+    if (!screen || CGMainDisplayID() == screen.displayID) return;
     CGDisplayConfigRef change;
     CGBeginDisplayConfiguration(&change);
     CGConfigureDisplayOrigin(change, screen.displayID, 0, 0);
@@ -52,8 +58,11 @@ static void makeScreen(void) {
     CGDirectDisplayID all[8];
     CGGetActiveDisplayList(8, all, &count);
     for (uint32_t i = 0; i < count; i++)
-        if (all[i] != screen.displayID) CGConfigureDisplayOrigin(change, all[i], 1440, 0);
-    printf("placed: %d\n", CGCompleteDisplayConfiguration(change, kCGConfigureForSession));
+        if (all[i] != screen.displayID) {
+            if (attempt < 3) CGConfigureDisplayOrigin(change, all[i], 1440, 0);
+            else CGConfigureDisplayMirrorOfDisplay(change, all[i], screen.displayID);
+        }
+    printf("placed: %d, %d\n", attempt, CGCompleteDisplayConfiguration(change, kCGConfigureForSession));
 }
 
 static NSData *packed(id what) { return [NSKeyedArchiver archivedDataWithRootObject:what requiringSecureCoding:NO error:nil]; }
@@ -79,7 +88,9 @@ int main(int count, char **words) {
         unsigned color = count == 3 ? (unsigned)strtoul(words[2], NULL, 16) : 0x26272B;
         [NSApplication sharedApplication].activationPolicy = NSApplicationActivationPolicyAccessory;
         makeScreen();
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+        for (int i = 0; i < 6; i++)
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, i * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ placeScreen(i); });
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 8 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
             for (NSScreen *one in NSScreen.screens) {
                 printf("%s, %.0f x %.0f, %.0f pixels per point\n", one.localizedName.UTF8String, one.frame.size.width, one.frame.size.height, one.backingScaleFactor);
                 NSWindow *ground = [[NSWindow alloc] initWithContentRect:one.frame styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];

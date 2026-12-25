@@ -1,5 +1,9 @@
 # What's new
 
+## 0.1.1
+
+- On a Mac, the title of the page now follows a removal until it is done
+
 ## 0.1.0
 
 The first version.

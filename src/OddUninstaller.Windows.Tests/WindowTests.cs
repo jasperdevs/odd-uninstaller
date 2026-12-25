@@ -32,7 +32,7 @@ public class WindowTests
     }
 
     /// <summary>Runs what waits on the thread of the window, until something is so.</summary>
-    private static void Until(Func<bool> so)
+    internal static void Until(Func<bool> so)
     {
         var time = Stopwatch.StartNew();
         while (!so())
@@ -65,7 +65,7 @@ public class WindowTests
                 yield return inner;
     }
 
-    private static void Click(Window window, string text)
+    internal static void Click(Window window, string text)
     {
         var button = All<Wpf.Ui.Controls.Button>(window).First(one => one.IsVisible && one.Content as string == text);
         Assert.True(button.IsEnabled);

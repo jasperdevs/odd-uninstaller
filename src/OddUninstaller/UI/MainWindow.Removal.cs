@@ -177,7 +177,10 @@ public partial class MainWindow
         _answers.Child = line;
         _answers.Visibility = answers.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (_currentTab == AppsTab)
+        {
             PageTitleText.Text = _removalTitle;
+            MenuChanged(); // a Mac draws the title itself
+        }
     }
 
     private static string StateText(RemovalItem item, bool quiet) => item.State switch

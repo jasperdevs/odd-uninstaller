@@ -14,11 +14,14 @@ public partial class MainWindow : IWindowMenuOwner
     private static byte[]? _menuLogo;
     private static bool _menuLogoIsDark;
 
+    /// <summary>What the system was last told to draw.</summary>
+    internal WindowMenu? SystemMenu { get; private set; }
+
     private List<System.Windows.Controls.RadioButton> MenuPages => [.. NavItems.Children.OfType<System.Windows.Controls.RadioButton>()];
 
     partial void MenuChanged()
     {
-        if (Look.SystemMenuWidth == 0 || !IsLoaded || new System.Windows.Interop.WindowInteropHelper(this).Handle is not (not 0 and var window))
+        if (Look.SystemMenuWidth == 0 || !IsLoaded)
             return;
         var pages = MenuPages;
         int open = pages.FindIndex(page => page.IsChecked == true);
@@ -38,7 +41,7 @@ public partial class MainWindow : IWindowMenuOwner
             newGroup = child is not System.Windows.Controls.RadioButton;
         }
 
-        Desktop.Current.SetMenu(window, new WindowMenu(this, items)
+        SystemMenu = new WindowMenu(this, items)
         {
             Chosen = open,
             Title = PageTitleText.Text,
@@ -50,7 +53,9 @@ public partial class MainWindow : IWindowMenuOwner
             CanGoBack = _visit > 0,
             CanGoForward = _visit < _visited.Count - 1,
             IsDark = Theme.IsDark
-        });
+        };
+        if (new System.Windows.Interop.WindowInteropHelper(this).Handle is not 0 and var window)
+            Desktop.Current.SetMenu(window, SystemMenu);
     }
 
     private static byte[] MenuLogo()

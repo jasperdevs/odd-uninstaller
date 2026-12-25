@@ -1,7 +1,7 @@
 <Project>
   <!-- The one place the version is written. The app, the packages and the website read it from here. -->
   <PropertyGroup>
-    <Version>0.1.0</Version>
+    <Version>0.1.1</Version>
     <Authors>jasperdevs</Authors>
     <Product>OddUninstaller</Product>
     <RepositoryUrl>https://github.com/jasperdevs/odd-uninstaller</RepositoryUrl>
