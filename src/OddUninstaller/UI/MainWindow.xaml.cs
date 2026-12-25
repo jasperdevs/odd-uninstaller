@@ -42,7 +42,7 @@ public partial class MainWindow : Window
         ApplyColors();
         Theme.Changed += ApplyColors;
         _ = new SlidingIndicator(NavIndicator, NavItems, System.Windows.Controls.Orientation.Vertical);
-        SidebarVersionText.Text = Updates.Version;
+        SidebarVersionText.Text = "v" + Updates.Version;
         SetUpApps();
         SetUpRemoval();
         LocalizationService.ApplyTo(this);

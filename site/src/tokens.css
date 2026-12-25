@@ -1,6 +1,6 @@
 /* Made from tokens.json by build.py. Do not change it here.
 
-   Say which app the site is for: <html data-app="OddZip">. Without it you get OddSnap. It works on a part of a page too. */
+   Say which app the site is for: <html data-app="OddPDFs">. Without it you get OddSnap. It works on a part of a page too. */
 :root {
   color-scheme: light dark;
   --brand-white: #ffffff;
@@ -130,26 +130,6 @@
   --behind: color-mix(in srgb, #0a7d45 7.5%, transparent);
 }
 
-[data-app="OddZip"] {
-  --brand-color: #b87900;
-  --brand-solid: #996403;
-  --brand-over: #704802;
-  --brand-dark: #704802;
-  --brand-light: #a26a06;
-  --brand-pale: #d79940;
-  --brand-soft: #daa969;
-  --brand-faint: #e8d0b3;
-  --brand-on-soft: #563600;
-  --main: #996403;
-  --main-over: #704802;
-  --on-main: #ffffff;
-  --name: #996403;
-  --band: #f7f3ee;
-  --raised: #f7f5f3;
-  --raised-on-band: #ece3d7;
-  --behind: color-mix(in srgb, #996403 7.5%, transparent);
-}
-
 [data-app="OddUninstaller"] {
   --brand-color: #4b5563;
   --brand-solid: #4b5563;
@@ -264,13 +244,6 @@
     --on-main: #004825;
     --name: #ffffff;
     --behind: color-mix(in srgb, #4da870 12%, transparent);
-  }
-  [data-app="OddZip"] {
-    --main: #daa969;
-    --main-over: #e8d0b3;
-    --on-main: #563600;
-    --name: #ffffff;
-    --behind: color-mix(in srgb, #d79940 12%, transparent);
   }
   [data-app="OddUninstaller"] {
     --main: #a9b2be;

@@ -36,7 +36,7 @@ them as pictures.
 | Dark mode (Bulk Crap Uninstaller, issue 228) | Yes |
 | A newer window (issue 338) | Yes |
 | Look for leftovers without removing something (issue 736) | Yes |
-| No .NET to install first (issue 813) | Yes, it is in the package |
+| No .NET to install first (issue 813) | Nearly. The installer adds it on Windows when it is missing. On a Mac and on Linux it is in the package |
 | Fewer missed leftovers (issues 182 and 198) | Partly. See below |
 
 ## Left out, and why
@@ -61,6 +61,6 @@ them as pictures.
 - **Many quiet removals at once.** Bulk Crap Uninstaller runs several uninstallers side by side and knows more ways to
   silence them. Ours goes one after another.
 - **Languages.** Geek has more than 40. Ours has English only until people translate it.
-- **Size.** Geek is one small file. Ours brings its own .NET.
+- **Size.** Geek is one small file. Ours needs .NET on Windows, and brings it along on a Mac and on Linux.
 - **Years of use.** All of them know odd installers that ours has not met.
 - **Signature.** Ours has none yet, so Windows and the Mac warn at the first start.

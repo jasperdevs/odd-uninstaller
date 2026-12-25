@@ -21,6 +21,20 @@ not() { ! "$@"; }
 listed() { "$app" list | grep -qi -- "$1"; }
 until_version() { for _ in $(seq 60); do [ "$("$app" --version 2>/dev/null | tr -d '\r\n')" = "odduninstaller $1" ] && return 0; sleep 1; done; "$app" --version; return 1; }
 
+# "Start" on the first start, as a person or a screen reader presses it.
+press_start() {
+    case $RUNNER_OS in
+    Windows) powershell -NoProfile -Command "Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes; \$name=[Windows.Automation.AutomationElement]::NameProperty; \$find={ param(\$in,\$how,\$what) \$in.FindFirst(\$how,(New-Object Windows.Automation.PropertyCondition(\$name,\$what))) }; \$window=& \$find ([Windows.Automation.AutomationElement]::RootElement) Children OddUninstaller; \$button=& \$find \$window Descendants Start; \$button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()" ;;
+    macOS) osascript -e 'tell application "System Events" to set frontmost of process "OddUninstaller" to true' -e 'delay 1' -e 'tell application "System Events" to key code 36' ;;
+    Linux) xdotool search --sync --onlyvisible --name OddUninstaller windowactivate --sync key Return ;;
+    esac || echo "nobody pressed it"
+}
+welcomed() {
+    local data
+    case $RUNNER_OS in Windows) data=$(cygpath "$LOCALAPPDATA") ;; macOS) data="$HOME/Library/Application Support" ;; *) data=${XDG_DATA_HOME:-$HOME/.local/share} ;; esac
+    grep -q '"Welcomed": true' "$data/OddUninstaller/settings.json"
+}
+
 case $RUNNER_OS in
 Windows)
     look() {
@@ -66,8 +80,11 @@ esac
 say "Start it"
 check "the older version runs" until_version 0.0.1
 "$app" & window=$!
-look 1-window 15
+look 0-first-start 15
+press_start
+look 1-window 8
 check "the window stays open" kill -0 $window
+check "the first start was the last one" welcomed
 kill $window || true
 sleep 2
 

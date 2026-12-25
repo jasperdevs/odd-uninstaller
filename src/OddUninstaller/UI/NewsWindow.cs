@@ -17,7 +17,7 @@ internal sealed class NewsWindow : WhatsNewWindow
 {
     private NewsWindow(string notes)
     {
-        Title = LocalizationService.Format("What's new in {0}", "OddUninstaller " + Updates.Version);
+        Title = LocalizationService.Format("What's new in {0}", "OddUninstaller v" + Updates.Version);
         Width = Sizes.DialogWidth;
         SizeToContent = SizeToContent.Height;
         ResizeMode = ResizeMode.NoResize;

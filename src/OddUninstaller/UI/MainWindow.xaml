@@ -276,7 +276,7 @@
                                        FontFamily="{DynamicResource UiFontFamily}" Foreground="{DynamicResource ThemeTextSecondaryBrush}" AutomationProperties.LiveSetting="Polite"/>
                         </DockPanel>
                         <Grid x:Name="ListHost" Grid.Row="1"/>
-                        <StackPanel x:Name="EmptyPanel" Grid.Row="1" MaxWidth="300" Margin="24,24,24,120" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"
+                        <StackPanel x:Name="EmptyPanel" Grid.Row="1" MaxWidth="360" Margin="24,24,24,120" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"
                                     AutomationProperties.LiveSetting="Polite"/>
                         <Border x:Name="SelectionBar" Grid.Row="2" Padding="24,12" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource ThemeSeparatorBrush}" Visibility="Collapsed"/>
                     </Grid>

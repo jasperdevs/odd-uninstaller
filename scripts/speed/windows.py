@@ -85,6 +85,14 @@ def answers(window):
     return ctypes.windll.user32.SendMessageTimeoutW(window, 0, 0, 0, 2, 5000, ctypes.byref(result)) != 0
 
 
+def known():
+    """The first start asks a question. Somebody who has settings gets the app itself, which is what is measured."""
+    settings = pathlib.Path(os.environ["LOCALAPPDATA"], "OddUninstaller", "settings.json")
+    if not settings.exists():
+        settings.parent.mkdir(parents=True, exist_ok=True)
+        settings.write_text("{}")
+
+
 def opening(name, *words):
     times, memory, busy, waits = [], 0, 0, []
     for i in range(6):
@@ -120,6 +128,7 @@ print(len(apps), "apps in OddUninstaller's list")
 
 print("\n| Opening the window | First time | After that | Memory | Processor after 1 min | Longest wait for an answer in the first 12 s |\n|---|---|---|---|---|---|")
 # Whoever is first on a new machine also waits for what both need. ODD_FIRST=other turns it around.
+known()
 both = [("OddUninstaller", APP)] + [(pathlib.Path(other).stem, other) for other in sys.argv[3:]]
 for name, program in reversed(both) if os.environ.get("ODD_FIRST") == "other" else both:
     opening(name, program)

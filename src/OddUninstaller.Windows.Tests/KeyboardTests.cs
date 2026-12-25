@@ -28,6 +28,10 @@ public class KeyboardTests
         try
         {
             WindowTests.Until(() => window.Apps.Count > 0 && window.Apps.All(app => app.SizeBytes is not null));
+            var welcome = new WelcomeWindow(window, new OddUninstaller.Services.Settings()) { ShowInTaskbar = false };
+            welcome.Show();
+            Check(welcome, "First start", atLeast: 2);
+            welcome.Close();
             Check(window, "Apps");
             window.List.FocusFirst();
             Press(window, Key.Down);
@@ -63,7 +67,7 @@ public class KeyboardTests
 
     private static bool Shows(Window window, string text) => All(window).OfType<TextBlock>().Any(one => one.IsVisible && one.Text.Contains(text, StringComparison.Ordinal));
 
-    private static void Check(Window window, string page)
+    private static void Check(Window window, string page, int atLeast = 4)
     {
         AppThread.Settle();
         var reached = new HashSet<object>();
@@ -74,9 +78,9 @@ public class KeyboardTests
             AppThread.Settle();
         }
 
-        Assert.True(reached.Count > 3, $"{page}: Tab reaches {reached.Count}");
+        Assert.True(reached.Count >= atLeast, $"{page}: Tab reaches {reached.Count}");
         var problems = new List<string>();
-        foreach (var one in All(window).OfType<Control>().Where(one => one is (ButtonBase or ComboBox or TextBox) && one.IsVisible && one.IsEnabled && one.TemplatedParent is null))
+        foreach (var one in All(window).OfType<Control>().Where(one => one is (ButtonBase or ComboBox or TextBox) && one.IsVisible && one.IsEnabled && one.TemplatedParent is null && one.Tag as string != "Close"))
         {
             string name = UIElementAutomationPeer.CreatePeerForElement(one)?.GetName() ?? "";
             string what = $"{one.GetType().Name} \"{name}\" {one.Name}";

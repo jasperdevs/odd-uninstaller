@@ -163,7 +163,8 @@ public partial class MainWindow
         else
         {
             string text = SearchBox.Text.Trim();
-            Parts.FillEmpty(EmptyPanel, null, Parts.T("No apps match your search."), Engine.Names.Key(text).Length > 1 ? WindowParts.Answer("Look for its leftovers", () => _ = LookForGoneAsync(text), tip: Parts.T("If it is gone already, what it left behind may still be here.")) : null);
+            bool isName = Engine.Names.Key(text).Length > 1;
+            Parts.FillEmpty(EmptyPanel, "No apps match your search", isName ? Parts.T("It may have left something behind.") : null, isName ? WindowParts.Answer("Look for its leftovers", () => _ = LookForGoneAsync(text)) : null);
         }
         ShowSelection();
     }

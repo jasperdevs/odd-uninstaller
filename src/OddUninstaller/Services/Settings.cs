@@ -19,6 +19,8 @@ internal sealed class Settings
     public bool ShowNewsAfterUpdate { get; set; } = true;
     public string LastNewsSeen { get; set; } = "";
     public SortBy Sort { get; set; } = SortBy.Name;
+    /// <summary>The first start was there. Settings that were written before there was one belong to somebody who knows the app.</summary>
+    public bool Welcomed { get; set; } = true;
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
@@ -40,7 +42,7 @@ internal sealed class Settings
             Log.Error("settings.load", ex);
         }
 
-        var fresh = new Settings { IsNew = true };
+        var fresh = new Settings { IsNew = true, Welcomed = false };
         fresh._before = fresh.Values();
         return fresh;
     }

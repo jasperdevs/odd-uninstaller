@@ -23,8 +23,8 @@ public partial class MainWindow
         var entries = _engine.History.Load();
         if (entries.Count == 0)
         {
-            var empty = new StackPanel { MaxWidth = 300, Margin = new Thickness(0, 120, 0, 24), HorizontalAlignment = System.Windows.HorizontalAlignment.Center };
-            Parts.FillEmpty(empty, "Nothing removed yet", Parts.T("What you remove will appear here, and you can put it back."));
+            var empty = new StackPanel { MaxWidth = 360, Margin = new Thickness(0, 120, 0, 24), HorizontalAlignment = System.Windows.HorizontalAlignment.Center };
+            Parts.FillEmpty(empty, "Nothing removed yet", Parts.T("What you remove will be here. You can put it back."));
             HistoryList.Children.Add(empty);
             return;
         }

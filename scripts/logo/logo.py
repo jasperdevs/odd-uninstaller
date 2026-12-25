@@ -1,9 +1,9 @@
 """Draws, checks and builds the logos of the Odd family. Needs Python 3.10+, Pillow and numpy.
 
-    python logo.py draw  shape.json logo.svg --name OddZip   a logo from a list of corners (see oddsnap.json)
-    python logo.py color old.svg new.svg --name OddZip       the same logo on the tile of that app
-    python logo.py check logo.svg --name OddZip              holds a logo (svg or square png) against the rules in ../logo.md
-    python logo.py build logo.svg folder --name OddZip       every file an app and its website need
+    python logo.py draw  shape.json logo.svg --name OddPDFs  a logo from a list of corners (see oddsnap.json)
+    python logo.py color old.svg new.svg --name OddPDFs      the same logo on the tile of that app
+    python logo.py check logo.svg --name OddPDFs             holds a logo (svg or square png) against the rules in ../logo.md
+    python logo.py build logo.svg folder --name OddPDFs      every file an app and its website need
     python logo.py compare a.svg b.svg ... out.png           several logos next to each other at 256, 32 and 16 px
 
 The name decides the color. Without one, "check" looks the tile's color up in the table and says whose it is.
@@ -22,7 +22,6 @@ COLORS = {
     "OddConverter": ("#d9480f", "#d54407"),
     "OddPDFs": ("#c2141b", "#d6302e"),
     "OddClipboard": ("#0a7d45", "#1e874f"),
-    "OddZip": ("#b87900", "#a26a06"),
     "OddUninstaller": ("#4b5563", "#5a6473"),
     "OddExplorer": ("#067a94", "#18819c"),
     "OddDownloader": ("#c81e78", "#d63084"),

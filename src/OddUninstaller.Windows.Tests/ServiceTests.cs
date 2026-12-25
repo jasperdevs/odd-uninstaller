@@ -51,6 +51,21 @@ public sealed class ServiceTests : IDisposable
         Assert.Equal(("de", 1.5, true, SortBy.Size), (settings.Language, settings.UiScale, settings.QuietUninstallers, settings.Sort));
     }
 
+    /// <summary>Only somebody new sees the first start. Whoever has settings from before there was one knows the app.</summary>
+    [Fact]
+    public void TheFirstStartComesOnce()
+    {
+        Assert.False(Settings.Load().Welcomed);
+        Settings.Load().Save(); // a command, or somebody who came with an app to remove
+        Assert.False(Settings.Load().Welcomed);
+        var settings = Settings.Load();
+        settings.Welcomed = true;
+        settings.Save();
+        Assert.True(Settings.Load().Welcomed);
+        File.WriteAllText(AppPaths.SettingsFile, """{ "QuietUninstallers": true, "LastNewsSeen": "0.2.0" }""");
+        Assert.True(Settings.Load().Welcomed);
+    }
+
     /// <summary>The window and a command can both change something. Neither takes back what the other did.</summary>
     [Fact]
     public void ACommandAndTheWindowShareTheSettings()
@@ -70,7 +85,7 @@ public sealed class ServiceTests : IDisposable
         var settings = new Settings();
         var commands = CommandPrompt.SettingsOf(settings).Where(one => one.Name is not ("terminal" or "menu")).ToList();
         // What the app writes down for itself is none.
-        var known = typeof(Settings).GetProperties().Where(one => one.CanWrite && one.Name is not (nameof(Settings.IsNew) or nameof(Settings.LastNewsSeen))).ToList();
+        var known = typeof(Settings).GetProperties().Where(one => one.CanWrite && one.Name is not (nameof(Settings.IsNew) or nameof(Settings.LastNewsSeen) or nameof(Settings.Welcomed))).ToList();
         Assert.Equal(known.Count, commands.Count);
         foreach (var command in commands)
         {

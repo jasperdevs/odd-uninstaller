@@ -3,7 +3,9 @@
 Opens the pages in a browser that nobody sees, 1280, 390 and 320 wide, and says
 - which heading or big number isn't Oddface 400 without letter spacing, and which language should not have it
 - which heading is wider than its column
-- what is in the menu besides Downloads, Donate, Discord, GitHub, or is missing there
+- what is in the menu besides Downloads, Donate, Discord, GitHub, or is missing there (an app that runs in the browser has no Downloads)
+- whether the first button says "Download" although the Downloads page has no file
+- whether a picture or another file of the site is missing
 - whether all-three.webp is there, in 1600 x 827 (or 2400 x 1240 for sharp screens), on the app's color
 - which part of a page and which picture has the color of another app
 - in which picture a Mac window has a colored sidebar or toolbar (it looks beside the three buttons of the window)
@@ -25,12 +27,13 @@ GROUNDS = {
     "OddConverter": ["#c83f02", "#d9480f", "#942c02", "#d54407"],
     "OddPDFs": ["#c2141b", "#91020d", "#d6302e"],
     "OddClipboard": ["#0a7d45", "#015b30", "#1e874f"],
-    "OddZip": ["#996403", "#b87900", "#704802", "#a26a06"],
     "OddUninstaller": ["#4b5563", "#343d49", "#5a6473"],
     "OddExplorer": ["#067a94", "#02586c", "#18819c"],
     "OddDownloader": ["#c81e78", "#980058", "#d63084"],
     "OddSuite": ["#15161a", "#000000", "#272930"],
 }
+BLACK = ("OddSuite",)
+IN_BROWSER = ()     # nothing to install, so no Downloads and no picture of the three systems
 WIDTHS = (1280, 390, 320)
 NOT_IN_ODDFACE = ("ar", "bg", "el", "he", "hi", "ja", "ko", "ru", "th", "uk", "zh")
 
@@ -172,16 +175,21 @@ class Check:
             menus = {}
             for width in WIDTHS[:2]:
                 page.set_viewport_size(dict(width=width, height=900)); page.wait_for_timeout(120); menus[width] = page.evaluate(MENU)
+            offers = page.evaluate("[...document.querySelectorAll('main a, main button, .hero a')].slice(0, 8).some(e => /^(download|get it)( |$)/i.test(e.innerText.trim()) && !e.disabled)")
+            if offers:
+                self.open(page, "downloads/"); page.wait_for_timeout(300)
+                if not page.evaluate("[...document.querySelectorAll('a[href]')].some(a => /\\/releases\\/(latest\\/)?download\\/|\\.(exe|msi|dmg|appimage|zip|deb)$/i.test(a.href))"): self.fault('the first button says "Download", but there is no file. Without a release it is "Coming soon" and disabled')
             home = urlsplit(app[1]).path if app[1] else urlsplit(self.base).path
             links = [urlsplit(unquote(u)).path for u in re.findall(r"<loc>([^<]+)</loc>", text)] or [urlsplit(u).path for u in page.eval_on_selector_all("a[href]", "all => all.filter(a => a.origin === location.origin).map(a => a.href)")]
             b.close()
         known = {n.lower(): n for n in GROUNDS}
         hints = [app[0] or "", urlsplit(self.base).path.strip("/").replace("-", ""), home.strip("/").replace("-", ""), re.split(r" [-–|] ", app[2])[0], re.split(r" [-–|] ", app[2])[-1]] + ["OddSnap"] * ("getoddsnap" in (app[1] or self.base))
         self.app = next((known[h.lower()] for h in hints if h.lower() in known), None)
-        if not self.app: sys.exit("Which app is this? Add <html data-app=\"OddZip\">, see design/color.md.")
+        if not self.app: sys.exit("Which app is this? Add <html data-app=\"OddPDFs\">, see design/color.md.")
         if self.app != "OddSnap" and app[0] != self.app: self.fault(f'<html data-app="{self.app}"> is missing, so the page has no color of its own')
+        right = ["Downloads"] * (self.app not in IN_BROWSER) + ["Donate", "Discord", "GitHub"]
         for width, menu in menus.items():
-            if menu != ["Downloads", "Donate", "Discord", "GitHub"]: self.fault(f"the menu at {width} is {', '.join(menu) or 'empty'}. It has to be Downloads, Donate, Discord, GitHub")
+            if menu != right: self.fault(f"the menu at {width} is {', '.join(menu) or 'empty'}. It has to be {', '.join(right)}")
         names = list(dict.fromkeys([""] + [l[len(home):] for l in links if l.startswith(home) and not re.search(r"\.\w+$", l)]))
         other = [n for n in names if re.match(r"^[a-z]{2}(-[a-z]+)?/", n)]
         # Every page in English, and the first one in every other language.
@@ -199,6 +207,7 @@ class Check:
             b = browser(p); context = self.context(b)
             for name in names:
                 page, at = context.new_page(), "/" + name
+                page.on("response", lambda r, at=at: self.fault("a file of the site is missing (404)", at, r.url.split("?")[0].rsplit("/", 1)[-1]) if r.status == 404 and r.url.startswith(self.base) else None)
                 try: self.open(page, name)
                 except Exception as problem: self.fault("does not open", at, str(problem).split("\n")[0]); continue
                 lang = page.evaluate("document.documentElement.lang") or "en"
@@ -215,7 +224,7 @@ class Check:
             b.close()
         return pictures
 
-    def grounds(self): return {n: c for n, c in GROUNDS.items() if n != "OddSuite"}     # black and white are everywhere
+    def grounds(self): return {n: c for n, c in GROUNDS.items() if n not in BLACK or n == self.app}     # black and white are everywhere
 
     def look_at_pictures(self, urls):
         # The app's own folder, or where OddSnap has it.
@@ -226,7 +235,9 @@ class Check:
         for f in found:
             name = f["url"][len(self.base):]
             if f["url"] == three:
-                if f.get("broken"): self.fault("all-three.webp is missing"); continue
+                if f.get("broken"):
+                    if self.app not in IN_BROWSER: self.fault("all-three.webp is missing")
+                    continue
                 if (f["width"], f["height"]) not in ((1600, 827), (2400, 1240), (2400, 1241)): self.fault(f"all-three.webp is {f['width']} x {f['height']}, not 1600 x 827")
                 if f["app"] is None: self.fault("all-three.webp does not have the color of the app all around it")
             if f.get("tinted"): self.fault("a Mac window with a colored sidebar or toolbar. It has to be plain grey, #26272B", name)

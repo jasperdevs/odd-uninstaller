@@ -97,6 +97,21 @@ public partial class App : Application
         Theme.Changed += ApplyLook;
         LocalizationService.PublishUiFontResources();
         OnFirstWindow(_settings.IsNew);
-        new OddUninstaller.UI.MainWindow(CreateEngine(), _settings, _dropped).Show();
+        var main = new OddUninstaller.UI.MainWindow(CreateEngine(), _settings, _dropped);
+        if (_settings.Welcomed || _dropped.Length > 0)
+        {
+            main.Show();
+            return;
+        }
+
+        // Between the two there is no window for a moment.
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        var welcome = new OddUninstaller.UI.WelcomeWindow(main, _settings);
+        welcome.Closed += (_, _) =>
+        {
+            ShutdownMode = ShutdownMode.OnLastWindowClose;
+            main.Show();
+        };
+        welcome.Show();
     }
 }

@@ -51,7 +51,7 @@ the window is not in it, and when a command in it does not exist.
 | `Size of the interface` | `settings size 125` |
 | `No animations` | `settings animations off` |
 | `In the right-click menu` (Windows) | `settings menu on` |
-| `Use in the terminal`, `Use it` on a Mac's first start | `settings terminal on` |
+| `Use in the terminal` | `settings terminal on` |
 | `Look for updates` in the settings | `settings updates off` |
 | `Show what is new` | `settings news off`. The news themselves: `news` |
 | `About` | `about` |
@@ -92,4 +92,4 @@ Each result is one object on a line of its own. These fields stay. New ones can 
 
 - **Windows:** `command\odduninstaller.exe` in the folder of the app. Setup adds that folder to the person's own path, and removing OddUninstaller takes it out. It is a small Rust program that starts the app with `cli` in front and waits for it. A terminal doesn't wait for a program with windows.
 - **Linux:** a small script in `~/.local/bin`, made when the window opens for the first time. It starts the AppImage with `cli` in front.
-- **Mac:** the same script. With Homebrew it is in `/opt/homebrew/bin` or `/usr/local/bin`. Without, it is in `~/.local/bin`. The first start offers to add a line to `~/.zprofile`, so that the terminal looks there.
+- **Mac:** the same script. With Homebrew it is in `/opt/homebrew/bin` or `/usr/local/bin`. Without, it is in `~/.local/bin`. "Use in the terminal" in Settings then adds a line to `~/.zprofile`, so that the terminal looks there.

@@ -1,5 +1,16 @@
 # What's new
 
+## 0.3.0
+
+New
+
+- The first start is one small window with one question, whether uninstallers should work quietly
+
+Better
+
+- A search without a result says what to do next
+- On Windows, a switch says On or Off
+
 ## 0.2.0
 
 New

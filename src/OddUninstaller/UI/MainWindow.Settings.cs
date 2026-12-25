@@ -15,9 +15,12 @@ namespace OddUninstaller.UI;
 /// <summary>Settings, what the app is, and its updates.</summary>
 public partial class MainWindow
 {
-    private ToggleSwitch Switch(bool on, Action<bool> changed)
+    internal ToggleSwitch Switch(bool on, Action<bool> changed)
     {
-        var toggle = new ToggleSwitch { IsChecked = on };
+        var toggle = new ToggleSwitch { IsChecked = on, OnContent = Parts.T("On"), OffContent = Parts.T("Off") };
+#if WINDOWS
+        toggle.LabelPosition = Wpf.Ui.Controls.ElementPlacement.Left; // the others show no word
+#endif
         toggle.Checked += (_, _) => Changed(true);
         toggle.Unchecked += (_, _) => Changed(false);
         return toggle;
@@ -156,7 +159,7 @@ public partial class MainWindow
         AboutList.Children.Add(Link("\uE8D7", "License: GNU General Public License, version 3", Updates.Repository + "/blob/main/LICENSE"));
         // The end of the page, as in the other apps of the family.
         var end = new StackPanel { Margin = new Thickness(0, 32, 0, 8), HorizontalAlignment = System.Windows.HorizontalAlignment.Center, Children = { new System.Windows.Controls.Image { Source = Parts.Logo, Width = 48, Height = 48, Margin = new Thickness(0, 0, 0, 8) } } };
-        foreach (var line in new[] { Parts.Text("OddUninstaller " + Updates.Version), Parts.Text(Parts.T("Free and open source uninstaller"), Sizes.SmallText, quiet: true) })
+        foreach (var line in new[] { Parts.Text("OddUninstaller v" + Updates.Version), Parts.Text(Parts.T("Free and open source uninstaller"), Sizes.SmallText, quiet: true) })
         {
             line.TextAlignment = TextAlignment.Center;
             end.Children.Add(line);
@@ -185,25 +188,13 @@ public partial class MainWindow
         OpenLink(AppPaths.Data);
     }
 
-#if WINDOWS
-    private static void OfferCommand() { } // Setup did it.
-#else
-    /// <summary>On a Mac without Homebrew the terminal has to be told where to look, and that is in a file of the person.</summary>
-    private void OfferCommand()
-    {
-        if (_settings.IsNew && TerminalCommand.IsPossible && TerminalCommand.ChangesProfile && Ask("Use OddUninstaller in the terminal?", "It adds a line to the file .zprofile, so that every new terminal knows odduninstaller. You can change it in the settings.", "Use it", danger: false))
-            TerminalCommand.Try(on: true);
-    }
-#endif
-
     // News
 
     private async Task LookForNewsAsync()
     {
-        OfferCommand();
         if (_settings.CheckForUpdates)
             await CheckForUpdatesAsync(said: false);
-        if (_settings.IsNew)
+        if (_settings.LastNewsSeen.Length == 0)
         {
             // Nobody updated: they are here for the first time.
             _settings.LastNewsSeen = Updates.Version;

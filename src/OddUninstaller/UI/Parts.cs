@@ -20,6 +20,9 @@ internal static partial class Parts
     /// <summary>The logo without its tile: light on dark, and dark on light.</summary>
     public static ImageSource Logo => Theme.IsDark ? OnDark.Value : OnLight.Value;
     private static readonly Lazy<ImageSource> OnDark = new(() => Load("odduninstaller_on_dark.png")), OnLight = new(() => Load("odduninstaller_on_light.png"));
+    /// <summary>On its tile, for the first start.</summary>
+    public static ImageSource Tile => OnTile.Value;
+    private static readonly Lazy<ImageSource> OnTile = new(() => Load("odduninstaller_tile.png"));
     public static BitmapFrame WindowIcon { get; } = Load("odduninstaller.ico");
 
     private static BitmapFrame Load(string name) => BitmapFrame.Create(new Uri("pack://application:,,,/Assets/" + name), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
@@ -56,18 +59,19 @@ internal static partial class Parts
     }
 
     /// <summary>What a page says when there is nothing on it: what is so, and what will be here.</summary>
-    public static void FillEmpty(StackPanel panel, string? title, string about, UIElement? answer = null)
+    public static void FillEmpty(StackPanel panel, string title, string? about, UIElement? answer = null)
     {
         panel.Children.Clear();
-        if (title is not null)
+        var first = Text(T(title), Sizes.Subtitle);
+        first.FontWeight = FontWeights.SemiBold;
+        panel.Children.Add(first);
+        if (about is not null)
         {
-            var first = Text(T(title));
-            first.FontWeight = FontWeights.SemiBold;
-            first.Margin = new Thickness(0, 0, 0, 4);
-            panel.Children.Add(first);
+            var sentence = Text(about, quiet: true);
+            sentence.Margin = new Thickness(0, 4, 0, 0);
+            panel.Children.Add(sentence);
         }
 
-        panel.Children.Add(Text(about, quiet: true));
         foreach (var line in panel.Children.OfType<TextBlock>())
             line.TextAlignment = TextAlignment.Center;
         if (answer is FrameworkElement button)

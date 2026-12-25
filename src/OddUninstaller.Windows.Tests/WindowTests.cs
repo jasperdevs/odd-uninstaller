@@ -159,9 +159,44 @@ public class WindowTests
             Take(window, look, dark, "8-narrow");
             window.SearchBox.Text = "zzz";
             Take(window, look, dark, "9-nothing");
-            Assert.True(Shows(window, "No apps match your search."));
+            Assert.True(Shows(window, "No apps match your search"));
         }
         finally { window.Close(); }
+    });
+
+    [Theory, MemberData(nameof(Looks))]
+    public void StartsWithOneQuestion(string look, SystemKind kind, bool dark) => AppThread.Run(() =>
+    {
+        using var system = Demo.Create(kind);
+        var settings = new Settings { Welcomed = false };
+        var main = Make(system, kind, dark, settings);
+        try
+        {
+            foreach (bool later in new[] { true, false })
+            {
+                var window = new WelcomeWindow(main, settings) { ShowActivated = false, ShowInTaskbar = false };
+                window.Show();
+                AppThread.Settle();
+                Assert.True(Shows(window, "Welcome to OddUninstaller"));
+                Assert.Equal((520d, 560d), (window.Width, window.Height));
+                if (later)
+                    window.NotNow();
+                else
+                {
+                    Take(window, look, dark, "21-first-start");
+                    var toggle = Assert.Single(All<Wpf.Ui.Controls.ToggleSwitch>(window));
+                    toggle.IsChecked = true;
+                    Click(window, "Start");
+                }
+
+                Assert.False(window.IsVisible);
+                Assert.Equal(!later, settings.Welcomed);
+            }
+
+            Assert.True(settings.QuietUninstallers);
+            Assert.True(Settings.Load().QuietUninstallers);
+        }
+        finally { main.Close(); }
     });
 
     [Theory, MemberData(nameof(Looks))]

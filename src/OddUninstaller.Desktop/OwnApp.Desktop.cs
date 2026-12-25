@@ -35,7 +35,10 @@ internal static class OwnApp
                 if (_window is { } window)
                     window.Dropped(paths);
                 else
+                {
                     Early.AddRange(paths);
+                    System.Windows.Application.Current?.Windows.OfType<WelcomeWindow>().FirstOrDefault()?.NotNow();
+                }
             };
     }
 
@@ -105,6 +108,22 @@ internal static class OwnApp
             keys.RaiseEvent(new Avalonia.Input.KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key, KeyModifiers = KeyModifiers.Meta, Source = keys });
             keys.RaiseEvent(new Avalonia.Input.KeyEventArgs { RoutedEvent = InputElement.KeyUpEvent, Key = key, Source = keys });
         }
+    }
+
+    /// <summary>Before the window of the app is there, only what every program has.</summary>
+    public static void AddMenus(WelcomeWindow window)
+    {
+        if (Avalonia.Application.Current is not { } app)
+            return;
+        nint system = ObjC.Send(ObjC.Class("NSApplication", "AppKit"), "sharedApplication");
+        var own = NativeMenu.GetMenu(app) ?? new NativeMenu();
+        own.Items.Clear();
+        Add(own, "Hide OddUninstaller", new KeyGesture(Key.H, KeyModifiers.Meta), () => ObjC.Send(system, "hide:", 0));
+        own.Items.Add(new NativeMenuItemSeparator());
+        Add(own, "Quit OddUninstaller", new KeyGesture(Key.Q, KeyModifiers.Meta), () => Environment.Exit(0));
+        NativeMenu.SetMenu(app, own);
+        if (Early.Count > 0)
+            window.NotNow();
     }
 
     private static void Add(NativeMenu menu, string text, KeyGesture? keys, Action does)

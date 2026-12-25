@@ -58,6 +58,11 @@ What could be better there:
 - On Linux and macOS `OnPath` makes a link. An app that has its window and its commands in one program can't tell from a link that nobody wants a window, so a script puts `cli` in front here.
 - `scripts/site/check_site.py` is a copy too.
 
+Where this app differs from the rules for windows, and why:
+
+- A search without a result has a button here, "Look for its leftovers". Who types the name of an app that is gone looks for just that.
+- `Welcomed` in the settings is true when it is missing. So nobody who used an older version sees the first start, also not after an update.
+
 What the rules for pictures don't say yet:
 
 - `screencapture -l` of one window shows the glass of the sidebar without what is behind it. On macOS 26 that is an even `#383838`,
