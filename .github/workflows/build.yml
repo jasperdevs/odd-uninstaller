@@ -1,0 +1,96 @@
+name: Build
+
+# Tests, packages and tries OddUninstaller on every system. release.yml uses the packages that this makes.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, rid: win-x64, name: Windows x64 }
+          - { os: windows-11-arm, rid: win-arm64, name: Windows Arm }
+          - { os: ubuntu-22.04, rid: linux-x64, name: Linux x64 }
+          - { os: ubuntu-22.04-arm, rid: linux-arm64, name: Linux Arm }
+          - { os: macos-15, rid: osx-arm64, name: Mac Apple silicon }
+          - { os: macos-15-intel, rid: osx-x64, name: Mac Intel }
+    runs-on: ${{ matrix.os }}
+    name: ${{ matrix.name }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      ODDUNINSTALLER_TEST_PICTURES: ${{ github.workspace }}/pictures/windows
+      DOTNET_NOLOGO: 1
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+
+      - name: Test the engine
+        run: dotnet test src/OddUninstaller.Tests --logger "console;verbosity=normal"
+        env:
+          ODDUNINSTALLER_REAL: 1
+
+      - name: Test the windows
+        run: dotnet test src/OddUninstaller.Desktop.Tests --logger "console;verbosity=normal"
+
+      - name: Test the windows of the Windows version
+        if: runner.os == 'Windows'
+        run: dotnet test src/OddUninstaller.Windows.Tests --logger "console;verbosity=normal"
+
+      - name: Package
+        run: |
+          dotnet tool install -g vpk --version 0.0.1298
+          export PATH="$PATH:$HOME/.dotnet/tools"
+          scripts/pack/pack.sh ${{ matrix.rid }} dist
+          # An older version, only to try the update from it.
+          scripts/pack/pack.sh ${{ matrix.rid }} older 0.0.1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Packages-${{ matrix.rid }}
+          path: dist/
+          if-no-files-found: error
+
+      - name: Test the second process that is an administrator
+        if: runner.os == 'Windows'
+        run: |
+          dotnet build src/OddUninstaller -v q
+          ODDUNINSTALLER_PROGRAM=$(cygpath -w "$(find "$PWD/src/OddUninstaller/bin" -name OddUninstaller.exe | head -1)") \
+            dotnet test src/OddUninstaller.Tests --filter RealSystemTests --logger "console;verbosity=normal"
+        env:
+          ODDUNINSTALLER_REAL: 1
+
+      - name: Install, use, update and remove it
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo apt-get update -q
+            sudo apt-get install -yq xvfb openbox imagemagick x11-xserver-utils dbus-x11 libfuse2 fonts-cantarell flatpak
+            xvfb-run -a -s '-screen 0 1400x900x24' dbus-run-session -- bash scripts/try/try.sh dist older pictures/app
+          else
+            bash scripts/try/try.sh dist older pictures/app
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Pictures-${{ matrix.rid }}
+          path: pictures/
+          if-no-files-found: ignore

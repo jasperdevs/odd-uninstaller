@@ -16,6 +16,7 @@ public static class CommandLine
         OddUninstaller leftovers NAME         only show what belongs to an app, and change nothing
         OddUninstaller history [--json]       what was removed
         OddUninstaller undo [ID]              put the last removal back, or another one
+        OddUninstaller update                 install the newest version of OddUninstaller
 
         --yes     do not ask, and only take leftovers that are certain
         --quiet   ask the uninstaller to be quiet

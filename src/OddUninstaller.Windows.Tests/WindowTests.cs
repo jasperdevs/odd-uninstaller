@@ -21,7 +21,7 @@ public class WindowTests
         settings ??= new Settings { CheckForUpdates = false, ShowNewsAfterUpdate = false };
         var window = new MainWindow(system.Engine, settings, dropped ?? [], new AppIcons(System.Windows.Threading.Dispatcher.CurrentDispatcher) { Instead = app => Demo.Apps.FirstOrDefault(one => one.Name == app.Name) is { } known ? Icon(known) : null })
         {
-            Width = width, Height = height, ShowActivated = false, ShowInTaskbar = false, ShownPath = path => Demo.Shown(system, path),
+            Width = width, Height = height, ShowActivated = false, ShowInTaskbar = false, ShownPath = path => path == AppPaths.Data ? Demo.Data(system.Paths.Kind) : Demo.Shown(system, path),
         };
         window.List.Now = Demo.Now;
         window.Show();

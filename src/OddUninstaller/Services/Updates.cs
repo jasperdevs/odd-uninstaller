@@ -75,6 +75,37 @@ internal static class Updates
         manager.ApplyUpdatesAndRestart(update);
     }
 
+    /// <summary>The same from a terminal. The newer version is put in place when this one has ended.</summary>
+    public static async Task<int> RunAsync(System.IO.TextWriter output)
+    {
+        try
+        {
+            var manager = Manager();
+            if (!manager.IsInstalled)
+            {
+                await output.WriteLineAsync($"This copy was not installed, so it can't update itself. Get the newest one from {Website}");
+                return 1;
+            }
+
+            if (await manager.CheckForUpdatesAsync() is not { } update)
+            {
+                await output.WriteLineAsync($"{Version} is the newest version.");
+                return 0;
+            }
+
+            await manager.DownloadUpdatesAsync(update);
+            manager.WaitExitThenApplyUpdates(update, silent: true, restart: false);
+            await output.WriteLineAsync($"Version {update.TargetFullRelease.Version} is being installed.");
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            Log.Error("updates.command", ex);
+            await output.WriteLineAsync(ex.Message);
+            return 1;
+        }
+    }
+
     /// <summary>What changed in this version, as written for its release. Null when there are no notes, or no network.</summary>
     public static async Task<string?> NotesAsync(CancellationToken stop = default)
     {

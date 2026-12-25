@@ -1,8 +1,8 @@
 """
 Draws the logo and writes every picture of it. Needs Pillow and Playwright with Chromium.
 
-One white shape on a flat tile, in the language of OddSnap's logo: chunky tapered ends, rounded corners, and a hole in the
-color of the tile. A bin with an app in it. Its handle and the ends of its lid are OddSnap's rays.
+One white shape on OddSnap's blue tile, in the language of its logo: chunky tapered rays with rounded ends, and one hole.
+OddSnap's burst, whose lower half is a bin: the rays at the sides are its lid, and the hole is the app in it.
 """
 import io
 import math
@@ -12,7 +12,7 @@ from PIL import Image
 from playwright.sync_api import sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-TILE = "#23252B"
+TILE = "#0B2FB8"
 
 
 def rounded(points):
@@ -35,8 +35,8 @@ def both_sides(left):
     return left + [(512 - x, y, r) for x, y, r in reversed(left)]
 
 
-BIN = rounded(both_sides([(206, 40, 20), (182, 110, 24), (46, 116, 18), (36, 190, 18), (96, 202, 26), (126, 472, 28)]))
-APP = rounded([(182, 248, 18), (330, 248, 18), (330, 388, 18), (182, 388, 18)])
+BIN = rounded(both_sides([(225, 36, 14), (192, 118, 26), (66, 26, 14), (24, 66, 14), (110, 172, 26), (18, 184, 14), (18, 240, 14), (92, 254, 22), (124, 476, 28)]))
+APP = rounded([(180, 236, 16), (332, 236, 16), (332, 392, 16), (180, 392, 16)])
 LOGO = BIN + APP
 
 
@@ -49,7 +49,7 @@ def tile(margin=0.0):
     side = 512 / (1 - 2 * margin)
     offset = -(side - 512) / 2
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{offset} {offset} {side} {side}"><rect width="512" height="512" rx="116" fill="{TILE}"/>'
-            f'<path transform="translate(33.3 33.3) scale(0.87)" fill="#fff" fill-rule="evenodd" d="{LOGO}"/></svg>')
+            f'<path transform="translate(35.8 35.8) scale(0.86)" fill="#fff" fill-rule="evenodd" d="{LOGO}"/></svg>')
 
 
 def main():
@@ -67,7 +67,7 @@ def main():
         pictures = [draw(tile(), size) for size in sizes]
         pictures[-1].save(app / "odduninstaller.ico", sizes=[(size, size) for size in sizes], append_images=pictures[:-1])
         draw(shape("#FFFFFF"), 128).save(app / "odduninstaller_on_dark.png", optimize=True)
-        draw(shape("#1A1A1A"), 128).save(app / "odduninstaller_on_light.png", optimize=True)
+        draw(shape(TILE), 128).save(app / "odduninstaller_on_light.png", optimize=True)
         draw(tile(), 512).save(desktop / "odduninstaller.png", optimize=True)
         mac = [draw(tile(100 / 1024), size) for size in (16, 32, 64, 128, 256, 512, 1024)]
         mac[-1].save(desktop / "odduninstaller.icns", append_images=mac[:-1])

@@ -116,7 +116,7 @@ public partial class MainWindow
         AboutList.Children.Add(Link("\uE774", "Website", Updates.Website));
         AboutList.Children.Add(Link("\uE943", "Source code", Updates.Repository));
         AboutList.Children.Add(Link("\uEBE8", "Report a problem", Updates.Issues));
-        AboutList.Children.Add(Parts.Card(this, "\uE838", Parts.T("Data folder"), AppPaths.Data, WindowParts.Answer("Open", OpenDataFolder)));
+        AboutList.Children.Add(Parts.Card(this, "\uE838", Parts.T("Data folder"), ShortPath(AppPaths.Data), WindowParts.Answer("Open", OpenDataFolder)));
         var license = Parts.Text(Parts.T("Free software under the GNU General Public License, version 3. It comes without any warranty."), Sizes.SmallText, quiet: true);
         license.Margin = new Thickness(0, 12, 0, 0);
         AboutList.Children.Add(license);

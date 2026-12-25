@@ -20,6 +20,12 @@ public partial class App : Application
         Velopack.VelopackApp.Build().Run();
         if (args is [WindowsElevation.Switch, var pipe, var hash])
             return WindowsElevation.ServeAsync(pipe, hash, Computer.Real()).GetAwaiter().GetResult();
+        if (args is ["update"])
+        {
+            UseTerminal();
+            return Updates.RunAsync(Console.Out).GetAwaiter().GetResult();
+        }
+
         if (CommandLine.IsCommand(args))
         {
             UseTerminal();

@@ -42,6 +42,14 @@ internal static class Demo
         return system;
     }
 
+    /// <summary>Where the app keeps its things on a real computer.</summary>
+    public static string Data(SystemKind kind) => kind switch
+    {
+        SystemKind.Windows => @"C:\Users\Sam\AppData\Local\OddUninstaller",
+        SystemKind.Mac => "~/Library/Application Support/OddUninstaller",
+        _ => "~/.local/share/OddUninstaller",
+    };
+
     /// <summary>A path as it would be on a real computer.</summary>
     public static string Shown(StandIn system, string path)
     {
