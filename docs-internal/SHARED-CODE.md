@@ -49,3 +49,10 @@ What could be better there:
 - After Ctrl+C, `Run.Confirm` still asks and then throws the answer away.
 - `OnPath` can add and remove, but not say whether the command is on. `TerminalCommand.Windows.cs` reads that itself.
 - On Linux and macOS `OnPath` makes a link. An app that has its window and its commands in one program can't tell from a link that nobody wants a window, so a script puts `cli` in front here.
+- `scripts/site/check_site.py` is a copy too.
+
+What the rules for pictures don't say yet:
+
+- `screencapture -l` of one window shows the glass of the sidebar without what is behind it. On macOS 26 that is an even `#383838`,
+  whatever lies behind. `pictures.py` here makes it the `#26272B` of the family, and leaves everything on it as it was.
+- The Macs of GitHub have a small screen with one pixel per point. `scripts/site/screen.m` makes a sharp one.

@@ -26,10 +26,18 @@ Whoever continues should be able to start from here. Tick things off as they are
 - [x] Packages, and a test that installs, updates and removes them
 - [x] Website, live. It offers downloads by itself once there is a release
 - [x] Review by somebody new, fixes
-- [ ] First release (`release.yml`, by tag)
+- [x] First release (`release.yml`, by tag)
+- [x] Speed measured, and what of it isn't as fast as planned (`SPEED.md`)
+- [x] Fonts, menu and pictures as in the rest of the family
 - [ ] Other languages, for the app and the website
 
 ## Rules for testing
 
 Nothing real is removed on a developer's computer. Engine tests use a stand-in. Tests that need a real recycle bin, registry
 or package manager only run when `ODDUNINSTALLER_REAL` is set.
+
+## Pictures
+
+All pictures of the website and the README show the real window on a Mac, dark. `pictures.yml` takes them on GitHub Actions, with
+made-up apps, and one set on Linux. The one of Windows comes from the window tests. `scripts/site/pictures.py` puts them on their
+ground and makes the films. How to run it is at the top of that file.
