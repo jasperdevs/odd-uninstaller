@@ -64,24 +64,35 @@ public partial class MainWindow
         }
     }
 
-    /// <summary>Many apps do not say how large they are. Those are measured, one after the other, while the list is there.</summary>
+    /// <summary>Many apps do not say how large they are. Those are measured while the list is there, a few at once: one can have a million files.</summary>
     private async Task MeasureAsync()
     {
         _measuring?.Cancel();
         var stop = (_measuring = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token)).Token;
-        int since = 0;
-        foreach (var app in _apps.Where(app => app.SizeBytes is null && app.Location is not null).ToList())
+        var waiting = new Queue<InstalledApp>(_apps.Where(app => app.SizeBytes is null && app.Location is not null));
+        var shown = System.Diagnostics.Stopwatch.StartNew();
+        bool isNew = false;
+
+        async Task WorkAsync()
         {
-            if (await _engine.MeasureAsync(app, stop) is not { } size || stop.IsCancellationRequested)
-                continue;
-            _measured[app.Id] = size;
-            _apps = [.. _apps.Select(one => one.Id == app.Id ? one with { SizeBytes = size } : one)];
-            // Not after each of them, or a list sorted by size would never stand still.
-            if (++since % 25 == 0)
+            while (waiting.TryDequeue(out var app))
+            {
+                if (await _engine.MeasureAsync(app, stop) is not { } size || stop.IsCancellationRequested)
+                    continue;
+                _measured[app.Id] = size;
+                _apps = [.. _apps.Select(one => one.Id == app.Id ? one with { SizeBytes = size } : one)];
+                isNew = true;
+                // Not after each of them, or a list sorted by size would never stand still.
+                if (shown.Elapsed < TimeSpan.FromSeconds(1.5))
+                    continue;
+                shown.Restart();
+                isNew = false;
                 ShowApps(toTop: false);
+            }
         }
 
-        if (since > 0)
+        await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => WorkAsync()));
+        if (isNew)
             ShowApps(toTop: false);
     }
 
