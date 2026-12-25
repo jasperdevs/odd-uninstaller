@@ -25,10 +25,10 @@ internal static partial class TerminalCommand
     private static string Text => $"#!/bin/sh\n{Mark}\nexec '{Program!.Replace("'", "'\\''")}' cli \"$@\"\n";
     private static IEnumerable<string> Files => Folders.Select(folder => Path.Combine(folder, Name));
 
-    public static partial bool IsPossible => Program is not null;
+    private static partial bool HasPlace => Program is not null;
 
     /// <summary>Only when it leads to this copy.</summary>
-    public static partial bool IsOn => Program is not null && Files.Any(file => IsOurs(file) && File.ReadAllText(file) == Text);
+    private static partial bool IsThere => Program is not null && Files.Any(file => IsOurs(file) && File.ReadAllText(file) == Text);
 
     /// <summary>There is one, but it leads to where the app was before.</summary>
     public static bool IsSomewhereElse => Program is not null && !IsOn && Files.Any(IsOurs);
@@ -36,14 +36,14 @@ internal static partial class TerminalCommand
     /// <summary>Whether it would change a file of the person. That is asked first.</summary>
     public static bool ChangesProfile => Profile is not null && !Folders.SkipLast(1).Any(CanWrite) && !(File.Exists(Profile) && File.ReadAllText(Profile).Contains(".local/bin", StringComparison.Ordinal));
 
-    public static partial void Set(bool on)
+    private static partial void Change(bool on)
     {
         foreach (var file in Files.Where(IsOurs))
             File.Delete(file);
         if (!on || Program is null)
         {
-            if (Profile is not null && File.Exists(Profile) && File.ReadAllText(Profile) is var lines && lines.Contains(Lines, StringComparison.Ordinal))
-                File.WriteAllText(Profile, lines.Replace(Lines, ""));
+            if (Profile is not null && File.Exists(Profile))
+                TakeOut(Profile);
             return;
         }
 
@@ -55,9 +55,33 @@ internal static partial class TerminalCommand
             File.SetUnixFileMode(place, (UnixFileMode)0b111_101_101);
         if (changes)
         {
-            string before = File.Exists(Profile) ? File.ReadAllText(Profile!) : "";
-            File.WriteAllText(Profile!, before + (before.Length == 0 || before.EndsWith('\n') ? "" : "\n") + Lines);
+            // Only added to: what the person wrote may be in any encoding, and is never written again.
+            using var file = new FileStream(Profile!, FileMode.OpenOrCreate, FileAccess.ReadWrite);
+            bool ends = true;
+            if (file.Length > 0)
+            {
+                file.Seek(-1, SeekOrigin.End);
+                ends = file.ReadByte() == '\n';
+            }
+
+            file.Write(System.Text.Encoding.UTF8.GetBytes((ends ? "" : "\n") + Lines));
         }
+    }
+
+    /// <summary>Takes out only what was added, byte by byte.</summary>
+    private static void TakeOut(string profile)
+    {
+        // It is often a link into a folder with all such files.
+        string file = File.ResolveLinkTarget(profile, returnFinalTarget: true)?.FullName ?? profile;
+        byte[] all = File.ReadAllBytes(file), ours = System.Text.Encoding.UTF8.GetBytes(Lines);
+        int at = all.AsSpan().IndexOf(ours);
+        if (at < 0)
+            return;
+        string whole = file + ".new";
+        File.WriteAllBytes(whole, [.. all.AsSpan(0, at), .. all.AsSpan(at + ours.Length)]);
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(whole, File.GetUnixFileMode(file));
+        File.Move(whole, file, overwrite: true);
     }
 
     private static bool CanWrite(string folder)

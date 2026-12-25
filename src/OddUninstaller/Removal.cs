@@ -128,16 +128,16 @@ internal sealed class Removal(UninstallEngine engine, IReadOnlyList<InstalledApp
     public async Task<IReadOnlyList<InstalledApp>> SearchAsync(CancellationToken stop)
     {
         var installed = await Task.Run(() => engine.ListAsync(stop));
-        // Those that go together do not protect each other's folders.
-        var others = installed.Where(app => !Items.Any(item => item.IsDone && item.App.Id == app.Id)).ToList();
-        foreach (var item in Items.Where(item => item.IsDone && item.Footprint is not null))
-            item.Leftovers = await Task.Run(() => engine.FindLeftoversAsync(item.Footprint!, others, stop));
+        var going = Items.Where(item => item.IsDone && item.Footprint is not null).ToList();
+        var (found, others) = await Task.Run(() => engine.FindLeftoversAsync([.. going.Select(item => item.Footprint!)], installed, (i, all) => UninstallEngine.Goes(going[i].App, going[i].Force, UninstallEngine.Ticked(going[i].App, going[i].Force, all)), stop));
+        for (int i = 0; i < going.Count; i++)
+            going[i].Leftovers = found[i];
         return others;
     }
 
     /// <summary>Whether what is chosen for one of them is the app itself, and not only what it left behind.</summary>
     private static bool Goes(RemovalItem item, IReadOnlyList<Leftover> chosen) =>
-        !UninstallEngine.IsItsFiles(item.App) && !item.Force || chosen.Any(one => one.Path == item.App.Location) || item.App.Location is null && chosen.Any(one => one.Path == item.App.RegistryKey);
+        UninstallEngine.Goes(item.App, item.Force, chosen);
 
     /// <summary>All of them at once, so that Windows asks for an administrator only once.</summary>
     public async Task CleanAsync(IReadOnlyDictionary<RemovalItem, IReadOnlyList<Leftover>> chosen, IReadOnlyList<InstalledApp> installed, Action<string>? progress)

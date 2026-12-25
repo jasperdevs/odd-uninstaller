@@ -34,7 +34,7 @@ internal static class CommandPrompt
             if (value is not ("on" or "off"))
                 return false;
             write(value == "on");
-            settings.Save();
+            settings.Write();
             return true;
         });
 
@@ -49,7 +49,7 @@ internal static class CommandPrompt
                 if (!sizes.Contains(value.TrimEnd('%')))
                     return false;
                 settings.UiScale = int.Parse(value.TrimEnd('%'), CultureInfo.InvariantCulture) / 100.0;
-                settings.Save();
+                settings.Write();
                 return true;
             }),
             new("language", "Language of the window", languages, () => settings.Language, value =>
@@ -57,7 +57,7 @@ internal static class CommandPrompt
                 if (languages.FirstOrDefault(one => one.Equals(value, StringComparison.OrdinalIgnoreCase)) is not { } known)
                     return false;
                 settings.Language = known;
-                settings.Save();
+                settings.Write();
                 return true;
             }),
             new("sort", "Order of the list in the window", orders, () => orders[(int)settings.Sort], value =>
@@ -65,7 +65,7 @@ internal static class CommandPrompt
                 if (Array.IndexOf(orders, value) is not (>= 0 and var at))
                     return false;
                 settings.Sort = (SortBy)at;
-                settings.Save();
+                settings.Write();
                 return true;
             }),
             Switch("updates", "Look for updates when the window opens", () => settings.CheckForUpdates, on => settings.CheckForUpdates = on),

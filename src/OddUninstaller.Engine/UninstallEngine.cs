@@ -57,7 +57,9 @@ public sealed class UninstallEngine
         path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
         if (_computer.Kind == SystemKind.Windows && path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
             path = ShortcutFile.Target(path) ?? path;
-        if (installed.FirstOrDefault(app => app.Location is { } place && (_computer.Protection.IsSame(place, path) || app.Source != AppSource.AppImage && _computer.Protection.IsInside(path, place))) is { } known)
+        // An app can be inside of the folder of another one, like a game in that of Steam. The innermost one is meant.
+        if (installed.Where(app => app.Location is { } place && (_computer.Protection.IsSame(place, path) || app.Source != AppSource.AppImage && _computer.Protection.IsInside(path, place)))
+            .MaxBy(app => Path.TrimEndingDirectorySeparator(app.Location!).Length) is { } known)
             return known;
         switch (_computer.Kind)
         {
@@ -229,6 +231,29 @@ public sealed class UninstallEngine
     public Task<IReadOnlyList<Leftover>> FindLeftoversAsync(Footprint footprint, IReadOnlyList<InstalledApp> installed, CancellationToken stop = default) =>
         new LeftoverFinder(_computer, footprint, Others(footprint.App, installed)).FindAsync(stop);
 
+    /// <summary>
+    /// What several apps left behind that go together. They do not protect each other's folders, but one that stays after
+    /// all does. That can be one whose folder may have files of the person in it, or one that was taken out.
+    /// </summary>
+    /// <param name="goes">Whether the app itself goes, from what was found. Only asked about those that are their files.</param>
+    public async Task<(List<IReadOnlyList<Leftover>> Found, List<InstalledApp> Others)> FindLeftoversAsync(IReadOnlyList<Footprint> going, IReadOnlyList<InstalledApp> installed, Func<int, IReadOnlyList<Leftover>, bool> goes, CancellationToken stop = default)
+    {
+        var staying = new HashSet<string>();
+        while (true)
+        {
+            var others = installed.Where(app => staying.Contains(app.Id) || !going.Any(one => one.App.Id == app.Id)).ToList();
+            var found = new List<IReadOnlyList<Leftover>>();
+            foreach (var one in going)
+                found.Add(await FindLeftoversAsync(one, others, stop).ConfigureAwait(false));
+            int before = staying.Count;
+            for (int i = 0; i < going.Count; i++)
+                if (!goes(i, found[i]))
+                    staying.Add(going[i].App.Id);
+            if (staying.Count == before || going.Count == 1)
+                return (found, others);
+        }
+    }
+
     /// <summary>Everything whose files have to stay, also what is not in the list.</summary>
     private List<InstalledApp> Others(InstalledApp app, IReadOnlyList<InstalledApp> installed) => [.. installed.Where(other => other.Id != app.Id), .. _windows?.HiddenBeside(app) ?? []];
 
@@ -239,8 +264,20 @@ public sealed class UninstallEngine
     /// <param name="force">Its uninstaller was left out.</param>
     public static IReadOnlyList<Leftover> Ticked(InstalledApp app, bool force, IReadOnlyList<Leftover> found)
     {
-        bool stays = (force || IsItsFiles(app)) && app.Location is { } place && Files.Exists(place) && !found.Any(one => one.Path == place && one.Confidence == Confidence.Sure);
-        return stays ? [] : [.. found.Where(one => one.Confidence == Confidence.Sure)];
+        List<Leftover> sure = [.. found.Where(one => one.Confidence == Confidence.Sure)];
+        return Goes(app, force, sure) ? sure : [];
+    }
+
+    /// <summary>
+    /// Whether the app itself goes with what is chosen, and not only what belongs to it. After an uninstaller it is gone
+    /// already. Ask before anything is removed.
+    /// </summary>
+    public static bool Goes(InstalledApp app, bool force, IReadOnlyList<Leftover> chosen)
+    {
+        if (!force && !IsItsFiles(app))
+            return true;
+        string? itself = app.Location is { } place && Files.Exists(place) ? place : app.RegistryKey ?? app.Location;
+        return chosen.Any(one => one.Path == itself);
     }
 
     /// <summary>

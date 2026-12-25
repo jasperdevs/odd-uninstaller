@@ -28,7 +28,7 @@ internal sealed class Settings
         {
             if (File.Exists(AppPaths.SettingsFile))
             {
-                var settings = JsonSerializer.Deserialize<Settings>(File.ReadAllText(AppPaths.SettingsFile), Json) ?? new Settings();
+                var settings = JsonSerializer.Deserialize<Settings>(Files.ReadWhole(AppPaths.SettingsFile), Json) ?? new Settings();
                 settings._before = settings.Values();
                 if (!Enum.IsDefined(settings.Sort))
                     settings.Sort = SortBy.Name;
@@ -54,21 +54,27 @@ internal sealed class Settings
 
     private static JsonObject OnDisk()
     {
-        try { return File.Exists(AppPaths.SettingsFile) && JsonNode.Parse(File.ReadAllText(AppPaths.SettingsFile)) is JsonObject all ? all : []; }
+        try { return File.Exists(AppPaths.SettingsFile) && JsonNode.Parse(Files.ReadWhole(AppPaths.SettingsFile)) is JsonObject all ? all : []; }
         catch (JsonException) { return []; }
+    }
+
+    /// <summary>Throws when it can't be written, for a command that says so.</summary>
+    public void Write()
+    {
+        // A command can have changed something while the window was open. Only what changed here is written over it.
+        var (all, now) = (OnDisk(), Values());
+        foreach (var (name, value) in now)
+            if (!all.ContainsKey(name) || _before is null || !JsonNode.DeepEquals(value, _before[name]))
+                all[name] = value?.DeepClone();
+        Files.WriteWhole(AppPaths.SettingsFile, all.ToJsonString(Json));
+        _before = now;
     }
 
     public void Save()
     {
         try
         {
-            // A command can have changed something while the window was open. Only what changed here is written over it.
-            var (all, now) = (OnDisk(), Values());
-            foreach (var (name, value) in now)
-                if (!all.ContainsKey(name) || _before is null || !JsonNode.DeepEquals(value, _before[name]))
-                    all[name] = value?.DeepClone();
-            Files.WriteWhole(AppPaths.SettingsFile, all.ToJsonString(Json));
-            _before = now;
+            Write();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

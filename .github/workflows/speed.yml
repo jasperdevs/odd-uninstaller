@@ -1,0 +1,45 @@
+name: Speed
+
+# Measures the packages of a build or a release on clean machines, for docs-internal/SPEED.md. Only when somebody starts it.
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: The number of a run of "Build". Empty takes the newest release
+        required: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ inputs.run }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Get the programs
+        run: |
+          if [ -n "$RUN" ]; then gh run download "$RUN" -n Packages-win-x64 -D ours
+          else gh release download -p 'App-OddUninstaller-Setup-x64.exe' -D ours; fi
+          GH_REPO=Klocman/Bulk-Crap-Uninstaller gh release download v6.3 -p '*_portable.7z' -D other
+          7z x -y -oother other/*.7z > /dev/null
+          GH_REPO=jasperdevs/odd-snap gh release download -p 'App-OddSnap-Portable-x64.zip' -D snap
+          7z x -y -osnap snap/*.zip > /dev/null
+          find other snap -maxdepth 3 -name '*.exe' | head -20
+      - name: Install them and an app to look for
+        run: |
+          ours/App-OddUninstaller-Setup-x64.exe --silent
+          choco install -y --no-progress notepadplusplus.install > /dev/null
+          mkdir -p "$(cygpath "$APPDATA")/Notepad++" && echo x > "$(cygpath "$APPDATA")/Notepad++/config.xml"
+      # The scanner of Windows reads every new program the first times. A minute later it is done with them.
+      - run: sleep 60
+      - name: Measure
+        run: python -X utf8 scripts/speed/windows.py "$(cygpath -w "$LOCALAPPDATA/JasperDevs.OddUninstaller/current/OddUninstaller.exe")" other "$(cygpath -w "$(find snap -name OddSnap.exe | head -1)")"

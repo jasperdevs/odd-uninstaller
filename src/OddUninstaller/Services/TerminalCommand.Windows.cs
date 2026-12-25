@@ -13,9 +13,9 @@ internal static partial class TerminalCommand
     private static readonly string Program = Path.Combine(AppContext.BaseDirectory, "command", Name + ".exe");
 
     /// <summary>A copy that only runs from its source has no such program.</summary>
-    public static partial bool IsPossible => File.Exists(Program);
+    private static partial bool HasPlace => File.Exists(Program);
 
-    public static partial bool IsOn
+    private static partial bool IsThere
     {
         get
         {
@@ -25,7 +25,7 @@ internal static partial class TerminalCommand
         }
     }
 
-    public static partial void Set(bool on)
+    private static partial void Change(bool on)
     {
         if (on)
             OnPath.Add(Name, Program);

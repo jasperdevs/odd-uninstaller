@@ -97,6 +97,23 @@ public sealed class ServiceTests : IDisposable
         }
     }
 
+    /// <summary>A command says when a setting could not be saved. The window goes on.</summary>
+    [Fact]
+    public void SaysWhenASettingIsNotSaved()
+    {
+        var settings = Settings.Load();
+        Directory.CreateDirectory(AppPaths.SettingsFile + ".new");
+        try
+        {
+            Assert.ThrowsAny<Exception>(() => CommandPrompt.SettingsOf(settings).Single(one => one.Name == "size").Write("125"));
+            settings.Save();
+        }
+        finally
+        {
+            Directory.Delete(AppPaths.SettingsFile + ".new");
+        }
+    }
+
     /// <summary>A Mac without Homebrew. What the person has in the file stays as it was.</summary>
     [Fact]
     public void TheCommandTellsAMacWhereToLook()
@@ -118,6 +135,14 @@ public sealed class ServiceTests : IDisposable
             Assert.Equal(text, File.ReadAllText(file));
             TerminalCommand.Set(false);
             Assert.Equal("export EDITOR=vi\n", File.ReadAllText(file));
+
+            // Not UTF-8, and with something after our lines.
+            byte[] own = [.. "export NAME=Jos"u8, 0xE9, (byte)'\n'], later = [.. "export X="u8, 0xFF, (byte)'\n'];
+            File.WriteAllBytes(file, own);
+            TerminalCommand.Set(true);
+            File.WriteAllBytes(file, [.. File.ReadAllBytes(file), .. later]);
+            TerminalCommand.Set(false);
+            Assert.Equal([.. own, .. later], File.ReadAllBytes(file));
         }
         finally
         {

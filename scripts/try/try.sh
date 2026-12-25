@@ -72,7 +72,10 @@ kill $window || true
 sleep 2
 
 say "The command that comes with it"
-[ -n "${command:-}" ] || command=$(ls /opt/homebrew/bin/odduninstaller /usr/local/bin/odduninstaller "$HOME/.local/bin/odduninstaller" 2>/dev/null | head -1)
+for file in "$HOME/.local/bin/odduninstaller" /usr/local/bin/odduninstaller /opt/homebrew/bin/odduninstaller; do
+    [ ! -x "$file" ] || command=$file
+done
+echo "It is ${command:?The app made no command.}"
 check "a new terminal finds it" in_path
 check "it answers" test "$("$command" --version | tr -d '\r\n')" = "odduninstaller 0.0.1"
 "$command" settings terminal off

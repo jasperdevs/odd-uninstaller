@@ -140,6 +140,7 @@ public class WindowTests
     public void OtherPagesAndWidths(string look, SystemKind kind, bool dark) => AppThread.Run(() =>
     {
         using var system = Demo.Create(kind);
+        TerminalCommand.Pretend = true;
         var window = Open(system, kind, dark);
         try
         {
@@ -153,13 +154,17 @@ public class WindowTests
             Take(window, look, dark, "5-selected");
             window.SettingsTab.IsChecked = true;
             Take(window, look, dark, "6-settings");
+            foreach (var scroll in All<ScrollViewer>(window))
+                scroll.ScrollToEnd();
+            Take(window, look, dark, "15-settings-end");
             window.AboutTab.IsChecked = true;
             Take(window, look, dark, "7-about");
             window.HistoryTab.IsChecked = true;
             Until(() => Shows(window, "Nothing removed yet"));
             Take(window, look, dark, "14-no-history");
         }
-        finally { window.Close(); }
+        finally {
+            TerminalCommand.Pretend = false; window.Close(); }
 
         window = Open(system, kind, dark, width: 520, height: 560);
         try

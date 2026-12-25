@@ -8,13 +8,20 @@ internal static partial class TerminalCommand
 {
     private const string Name = OddUninstaller.Engine.Commands.Program;
 
-    /// <summary>False for a copy that has no lasting place, such as one that runs from its source.</summary>
-    public static partial bool IsPossible { get; }
+    /// <summary>For the pictures of the tests: it looks as if it was there, and nothing is changed.</summary>
+    internal static bool Pretend { get; set; }
 
-    public static partial bool IsOn { get; }
+    /// <summary>False for a copy that has no lasting place, such as one that runs from its source.</summary>
+    public static bool IsPossible => Pretend || HasPlace;
+
+    public static bool IsOn => Pretend || IsThere;
 
     /// <summary>Throws an IOException or UnauthorizedAccessException when the system does not let it.</summary>
-    public static partial void Set(bool on);
+    public static void Set(bool on)
+    {
+        if (!Pretend)
+            Change(on);
+    }
 
     /// <summary>The same without a word when it does not work: the app is just as good without it.</summary>
     public static void Try(bool on)
@@ -29,4 +36,8 @@ internal static partial class TerminalCommand
             Log.Error("terminal", ex);
         }
     }
+
+    private static partial bool HasPlace { get; }
+    private static partial bool IsThere { get; }
+    private static partial void Change(bool on);
 }

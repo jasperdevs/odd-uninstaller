@@ -43,8 +43,9 @@ public static class Commands
                     new("--force", "leave out the app's own uninstaller, when it is broken"),
                     new("--end", "end an app that is open and doesn't close"),
                     new("--keep", "leave the leftovers where they are"),
-                    new("--with PATH...", "also remove this leftover, though it isn't certain"),
-                    new("--without PATH...", "keep this leftover"),
+                    new("--also", "with --yes, let apps go too that need this one"),
+                    new("--with PATH...", "also remove this leftover, though it isn't certain. Write --with again for each one"),
+                    new("--without PATH...", "keep this leftover. Write --without again for each one"),
                     Option.FilesFrom, Option.Json, Option.Quiet,
                 ],
                 Examples = ["remove Inkwell --dry-run", "remove Inkwell 'Kiln Editor'", "remove 'Contoso *' --yes", $"cat names.txt | {Program} remove - --yes"],
@@ -178,7 +179,8 @@ internal sealed class CommandWork(Func<UninstallEngine> make, CommandHost host, 
     /// </summary>
     private async Task<(List<InstalledApp> Apps, IReadOnlyList<InstalledApp> Installed)?> FindAsync()
     {
-        var names = run.Words.Where(name => name != "-").ToList();
+        var typed = run.Words.Where(name => name != "-").ToList();
+        var names = new List<string>();
         foreach (var file in run.Words.Where(name => name == "-").Concat(run.Values("--files-from")))
         {
             using var reader = new StreamReader(run.OpenRead(file));
@@ -187,17 +189,20 @@ internal sealed class CommandWork(Func<UninstallEngine> make, CommandHost host, 
                     names.Add(name);
         }
 
-        if (names.Count == 0)
+        if (typed.Count + names.Count == 0)
             throw new Mistake("NAME is missing.");
+        // --without A B, or a pattern that the terminal made into several paths: B would be an app to remove.
+        if (typed.Count > 1 && run.Values("--with").Concat(run.Values("--without")).Any() && typed.Find(Files.Exists) is { } path)
+            throw new Mistake($"{path} is a file or folder. Write --with or --without in front of each one. If you mean an app, use its id.");
         var installed = await Engine.ListAsync(run.Stop);
         List<InstalledApp> Called(string name) => [.. installed.Where(app => app.Id.Equals(name, StringComparison.OrdinalIgnoreCase) || app.Name.Equals(name, StringComparison.OrdinalIgnoreCase) || app.SystemName?.Equals(name, StringComparison.OrdinalIgnoreCase) == true)];
         // Somebody who leaves out the quotes: remove Kiln Editor.
-        if (names.Count > 1 && Called(string.Join(' ', names)).Count == 1 && !names.All(name => Called(name).Count > 0))
-            names = [string.Join(' ', names)];
+        if (typed.Count > 1 && Called(string.Join(' ', typed)).Count == 1 && !typed.All(name => Called(name).Count > 0))
+            typed = [string.Join(' ', typed)];
 
         var apps = new List<InstalledApp>();
         bool all = true;
-        foreach (var name in names)
+        foreach (var name in typed.Concat(names))
         {
             var found = Matching(name);
             all &= found.Count > 0;
@@ -210,7 +215,17 @@ internal sealed class CommandWork(Func<UninstallEngine> make, CommandHost host, 
         {
             // A folder in front of somebody can have the name of an app. It is only meant when it is written as a path.
             if (name.IndexOfAny(['/', '\\']) >= 0 && Files.Exists(name) && Engine.FromPath(Path.GetFullPath(name), installed) is { } dropped)
+            {
+                // Something deep in the folder of an app may be another one that nobody registered.
+                if (run.Has(Option.Yes) && dropped.Location is { } place && Path.GetFullPath(name) is var full && Engine.Computer.Protection.IsInside(full, place) && !Engine.Computer.Protection.IsSame(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(full))!, place))
+                {
+                    run.Fail(name, $"It is inside of {dropped.Name}. Write that name if you mean it.");
+                    return [];
+                }
+
                 return [dropped];
+            }
+
             var found = Called(name);
             if (found.Count == 0 && name.IndexOfAny(['*', '?']) >= 0)
             {
@@ -266,15 +281,40 @@ internal sealed class CommandWork(Func<UninstallEngine> make, CommandHost host, 
         }
     }
 
-    /// <summary>What goes: what is certain, and what was named. What was taken out by name stays.</summary>
+    /// <summary>
+    /// What goes: what is certain, and what was named. What was taken out by name stays. An app that stays keeps all that
+    /// belongs to it, apart from what was named.
+    /// </summary>
     private List<Leftover> Choose(InstalledApp app, bool force, IReadOnlyList<Leftover> found)
     {
-        var ticked = UninstallEngine.Ticked(app, force, found);
-        bool itsFiles = UninstallEngine.IsItsFiles(app);
-        return [.. found.Where(one => !run.Values("--without").Any(path => Is(one, path)) && (run.Values("--with").Any(path => Is(one, path)) || ticked.Contains(one) && (!run.Has("--keep") || itsFiles && one.Path == app.Location)))];
+        var free = found.Where(one => !run.Values("--without").Any(path => Keeps(one, path))).ToList();
+        var named = free.Where(one => run.Values("--with").Any(path => Is(one, path))).ToList();
+        var all = free.Where(one => one.Confidence == Confidence.Sure || named.Contains(one)).ToList();
+        if (!UninstallEngine.Goes(app, force, all))
+            return named;
+        return run.Has("--keep") ? [.. all.Where(one => named.Contains(one) || UninstallEngine.IsItsFiles(app) && one.Path == app.Location)] : all;
     }
 
-    private static bool Is(Leftover one, string path) => one.Path.Equals(path, StringComparison.OrdinalIgnoreCase) || one.Path.Equals(Path.TrimEndingDirectorySeparator(path), StringComparison.OrdinalIgnoreCase);
+    /// <summary>As it was typed, and as a whole path: it may be relative, or have the other slashes.</summary>
+    private IEnumerable<string> Written(string path) => path.Trim().Length == 0 ? [] : [path, Path.GetFullPath(path)];
+
+    private bool Is(Leftover one, string path) => Written(path).Any(written => Engine.Computer.Protection.IsSame(one.Path, written));
+
+    /// <summary>What is inside of a leftover goes with it, so the whole leftover stays. And a folder keeps all that is in it.</summary>
+    private bool Keeps(Leftover one, string path) => Written(path).Any(written => Engine.Computer.Protection is var rules && (rules.IsSame(one.Path, written) || rules.IsInside(written, one.Path) || rules.IsInside(one.Path, written)));
+
+    /// <summary>What they leave behind, if all of them go that can.</summary>
+    private async Task<IReadOnlyList<InstalledApp>> SearchAsync(List<Going> going, IReadOnlyList<InstalledApp> installed, CancellationToken stop)
+    {
+        var (found, others) = await Engine.FindLeftoversAsync([.. going.Select(one => one.Footprint!)], installed, (i, all) => UninstallEngine.Goes(going[i].App, going[i].Force, Choose(going[i].App, going[i].Force, all)), stop);
+        for (int i = 0; i < going.Count; i++)
+        {
+            going[i].Leftovers = found[i];
+            going[i].Choose(Choose(going[i].App, going[i].Force, found[i]));
+        }
+
+        return others;
+    }
 
     /// <summary>For a question in the middle: no only means that this part is left out.</summary>
     private bool Agrees(string question)
@@ -284,7 +324,8 @@ internal sealed class CommandWork(Func<UninstallEngine> make, CommandHost host, 
             run.Confirm(question);
             return true;
         }
-        catch (Refused)
+        // Ctrl+C is a no as well. What was done until then is still told.
+        catch (Exception ex) when (ex is Refused or OperationCanceledException)
         {
             return false;
         }
@@ -298,10 +339,16 @@ internal sealed class CommandWork(Func<UninstallEngine> make, CommandHost host, 
         public Footprint? Footprint { get; set; }
         public HistoryEntry? Entry { get; set; }
         public IReadOnlyList<Leftover> Leftovers { get; set; } = [];
-        public List<Leftover> Chosen { get; set; } = [];
+        public List<Leftover> Chosen { get; private set; } = [];
         public string? Problem { get; set; }
         /// <summary>Whether the app itself goes, and not only what belongs to it.</summary>
-        public bool Itself => !UninstallEngine.IsItsFiles(App) && !Force || Chosen.Exists(one => one.Path == App.Location) || App.Location is null && Chosen.Exists(one => one.Path == App.RegistryKey);
+        public bool Itself { get; private set; }
+        /// <summary>Its uninstaller is done.</summary>
+        public bool Gone { get; set; }
+        /// <summary>Other apps that need it, and that were not named.</summary>
+        public IReadOnlyList<string> Also { get; set; } = [];
+
+        public void Choose(List<Leftover> chosen) => (Chosen, Itself) = (chosen, UninstallEngine.Goes(App, Force, chosen));
     }
 
     private void Trouble(Going one, string problem)
@@ -320,63 +367,102 @@ internal sealed class CommandWork(Func<UninstallEngine> make, CommandHost host, 
             one.Plan = await Engine.PlanAsync(one.App, run.Stop);
             if (one.Plan.Refused is { } refused)
                 Trouble(one, $"It stays. {refused}");
+            one.Also = [.. one.Plan.AlsoRemoved.Where(name => !apps.Exists(app => app.SystemName == name))];
         }
 
-        var going = all.Where(one => one.Problem is null).ToList();
         if (run.Has(Option.DryRun))
         {
             await ShowPlanAsync(all, installed);
             return;
         }
 
+        // Nobody sees the question with --yes, and these were not named.
+        if (run.Has(Option.Yes) && !run.Has("--also"))
+            foreach (var one in all.Where(one => one.Problem is null && one.Also.Count > 0))
+                Trouble(one, $"It stays. These need it and would go too: {string.Join(", ", one.Also)}. Add --also if you want that.");
+        var going = all.Where(one => one.Problem is null).ToList();
         if (going.Count > 0)
         {
-            foreach (var one in going.Where(one => one.Plan!.AlsoRemoved.Count > 0))
-                run.Note($"These go with {one.App.Name}, because they need it: {string.Join(", ", one.Plan!.AlsoRemoved)}");
-            run.Confirm(going.Count == 1 ? $"Remove {$"{going[0].App.Name} {going[0].App.Version}".TrimEnd()}?" : $"Remove these {going.Count} apps: {string.Join(", ", going.Select(one => one.App.Name))}?");
+            if (run.Values("--with").Concat(run.Values("--without")).Any() && !await KnowsPathsAsync(going, installed))
+                return;
+            Engine.History.Check();
+            string also = string.Concat(going.Where(one => one.Also.Count > 0).Select(one => $"These go with {one.App.Name}, because they need it: {string.Join(", ", one.Also)}\n"));
+            run.Confirm(also + (going.Count == 1 ? $"Remove {$"{going[0].App.Name} {going[0].App.Version}".TrimEnd()}?" : $"Remove these {going.Count} apps: {string.Join(", ", going.Select(one => one.App.Name))}?"));
+            bool silent = run.Has("--silent") || run.Has(Option.Yes) || going.Count > 1 || host.Settings().Any(one => one.Name == "silent" && one.Read() == "on");
             foreach (var one in going)
             {
                 // An uninstaller that is ended in the middle leaves half an app. So Ctrl+C is only for the ones after it.
                 if (run.Stop.IsCancellationRequested)
                     Trouble(one, "It was stopped before this one.");
                 else
-                    await UninstallAsync(one);
+                    await TryAsync([one], () => UninstallAsync(one, silent));
             }
 
             going.RemoveAll(one => one.Problem is not null);
         }
 
         if (going.Count > 0)
-            await CleanAsync(going);
+            await TryAsync(going, () => CleanAsync(going));
         if (run.Has(Option.Json))
             foreach (var one in all)
-                Result(new { App = Shown(one.App), Removed = one.Entry?.AppRemoved ?? false, one.Problem, HistoryId = one.Entry?.Id, Items = one.Entry?.Items.Select(Shown) ?? [], NotSelected = one.Leftovers.Except(one.Chosen).Select(left => Shown(left, false)) }, "");
+                Result(new { App = Shown(one.App), Removed = one.Entry?.AppRemoved ?? one.Gone, AlsoRemoved = one.Gone ? one.Also : [], one.Problem, HistoryId = one.Entry?.Id, Items = one.Entry?.Items.Select(Shown) ?? [], NotSelected = one.Leftovers.Except(one.Chosen).Select(left => Shown(left, false)) }, "");
+    }
+
+    /// <summary>Whatever goes wrong with one, the others still have their turn, and the results are written.</summary>
+    private async Task TryAsync(IEnumerable<Going> about, Func<Task> work)
+    {
+        try
+        {
+            await work();
+        }
+        catch (Exception ex)
+        {
+            foreach (var one in about.ToList())
+                Trouble(one, ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// A path with a typo after --without must not be found out when the folder is gone. So this looks before anything
+    /// happens, and then nothing does.
+    /// </summary>
+    private async Task<bool> KnowsPathsAsync(List<Going> going, IReadOnlyList<InstalledApp> installed)
+    {
+        foreach (var one in going)
+            one.Footprint ??= await Engine.RememberAsync(one.App, run.Stop);
+        await SearchAsync(going, installed, run.Stop);
+        var unknown = run.Values("--with").Where(path => !going.Exists(one => one.Leftovers.Any(left => Is(left, path))))
+            .Concat(run.Values("--without").Where(path => !going.Exists(one => one.Leftovers.Any(left => Keeps(left, path))))).ToList();
+        foreach (var path in unknown)
+            run.Fail(path, "It is not among what belongs to the app. Nothing was changed.");
+        return unknown.Count == 0;
     }
 
     private async Task ShowPlanAsync(List<Going> all, IReadOnlyList<InstalledApp> installed)
     {
+        var going = all.Where(one => one.Problem is null).ToList();
+        if (going.Count > 0 && !await KnowsPathsAsync(going, installed))
+            return;
         foreach (var one in all)
         {
             if (one.Problem is null)
             {
-                one.Leftovers = await Engine.FindLeftoversAsync(await Engine.RememberAsync(one.App, run.Stop), installed, run.Stop);
-                one.Chosen = Choose(one.App, one.Force, one.Leftovers);
                 Say(one.Itself ? $"{one.App.Name} would be removed{(UninstallEngine.IsItsFiles(one.App) || one.Force ? "" : " with its own uninstaller")}." : $"{one.App.Name} would stay.");
-                if (one.Plan!.AlsoRemoved.Count > 0)
-                    Say($"These would go too, because they need it: {string.Join(", ", one.Plan.AlsoRemoved)}");
+                if (one.Also.Count > 0)
+                    Say($"These would go too, because they need it: {string.Join(", ", one.Also)}");
                 if (one.Leftovers.Count > 0)
                     Say("Then this, as far as the uninstaller leaves it. What has an x would be removed:");
                 Show(one.Leftovers, one.Chosen, Say);
             }
 
             if (run.Has(Option.Json))
-                Result(new { App = Shown(one.App), WouldBeRemoved = one.Problem is null && one.Itself, one.Problem, AlsoRemoved = one.Plan?.AlsoRemoved ?? [], Leftovers = one.Leftovers.Select(left => Shown(left, one.Chosen.Contains(left))) }, "");
+                Result(new { App = Shown(one.App), WouldBeRemoved = one.Problem is null && one.Itself, one.Problem, AlsoRemoved = one.Also, Leftovers = one.Leftovers.Select(left => Shown(left, one.Chosen.Contains(left))) }, "");
         }
 
         run.Note("Nothing was changed.");
     }
 
-    private async Task UninstallAsync(Going one)
+    private async Task UninstallAsync(Going one, bool silent)
     {
         var app = one.App;
         if (Engine.Running(app).Count > 0)
@@ -394,12 +480,12 @@ internal sealed class CommandWork(Func<UninstallEngine> make, CommandHost host, 
             }
         }
 
-        one.Footprint = await Engine.RememberAsync(app);
+        one.Footprint ??= await Engine.RememberAsync(app);
         if (one.Force)
             return;
         if (!UninstallEngine.IsItsFiles(app))
             run.Note($"Removing {app.Name}...");
-        var outcome = await Engine.RemoveAsync(app, run.Has("--silent") || run.Has(Option.Yes));
+        var outcome = await Engine.RemoveAsync(app, silent);
         if (!outcome.Removed)
         {
             Trouble(one, outcome.Cancelled ? "It was canceled." : outcome.Message ?? $"It was not removed. Its uninstaller ended with code {outcome.ExitCode}.");
@@ -408,34 +494,44 @@ internal sealed class CommandWork(Func<UninstallEngine> make, CommandHost host, 
 
         if (UninstallEngine.IsItsFiles(app))
             return;
-        one.Entry = Engine.Begin(app);
+        one.Gone = true;
         Say($"{app.Name} is removed.");
+        try
+        {
+            one.Entry = Engine.Begin(app);
+        }
+        // Then nothing is cleaned up either, because without a history it could not be put back.
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Trouble(one, "The history can't be written. " + ex.Message);
+        }
     }
 
     private async Task CleanAsync(List<Going> going)
     {
-        var installed = await Engine.ListAsync();
+        var others = await SearchAsync(going, await Engine.ListAsync(), CancellationToken.None);
+        var list = new List<string>();
         foreach (var one in going)
         {
-            one.Leftovers = await Engine.FindLeftoversAsync(one.Footprint!, [.. installed.Where(app => going.TrueForAll(other => other.App.Id != app.Id) || app.Id == one.App.Id)]);
-            one.Chosen = Choose(one.App, one.Force, one.Leftovers);
             if (going.Count > 1 && one.Leftovers.Count > 0)
-                run.Note($"\n{one.App.Name}");
-            Show(one.Leftovers, one.Chosen, run.Note);
+                list.Add($"\n{one.App.Name}");
+            Show(one.Leftovers, one.Chosen, list.Add);
         }
 
-        foreach (var path in run.Values("--with").Concat(run.Values("--without")).Where(path => !going.Exists(one => one.Leftovers.Any(left => Is(left, path)))))
-            run.Fail(path, "It is not among what belongs to the app.");
+        // The question is about this list, so --quiet doesn't hide it then.
         int count = going.Sum(one => one.Chosen.Count);
-        if (count > 0 && !Agrees($"Move the {(count == 1 ? "one" : count)} with an x to the {Commands.TrashName(Engine)}?"))
-            going.ForEach(one => one.Chosen = []);
+        bool asks = count > 0 && !run.Has(Option.Yes);
+        if (!asks && list.Count > 0)
+            run.Note(string.Join('\n', list));
+        if (asks && !Agrees($"{string.Join('\n', list)}\nMove the {(count == 1 ? "one" : count)} with an x to the {Commands.TrashName(Engine)}?"))
+            going.ForEach(one => one.Choose([]));
 
         foreach (var one in going.Where(one => !one.Itself && one.Chosen.Count == 0))
             Trouble(one, "It stays. Nothing was changed.");
         going.RemoveAll(one => one.Problem is not null);
         if (going.Count == 0)
             return;
-        var entries = await Engine.CleanAsync([.. going.Select(one => new Cleaning(one.App, one.Chosen, one.Itself, one.Entry))], installed);
+        var entries = await Engine.CleanAsync([.. going.Select(one => new Cleaning(one.App, one.Chosen, one.Itself, one.Entry))], others);
         for (int i = 0; i < going.Count; i++)
         {
             var (one, entry) = (going[i], entries[i]);

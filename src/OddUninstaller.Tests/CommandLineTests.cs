@@ -191,6 +191,162 @@ public class CommandLineTests
         Assert.True(Directory.Exists(demo.At("Program Files/Sundial")));
     }
 
+    /// <summary>Its uninstaller takes its folder and its entry away.</summary>
+    private static void Uninstalls(StandIn system) => system.Runner.Uninstall = (program, _) =>
+    {
+        string folder = Path.GetDirectoryName(program)!;
+        foreach (var hive in new[] { "HKCU", "HKLM" })
+            system.Registry.DeleteKey($@"{hive}\{StandIn.Uninstall}{Path.GetFileName(folder)}");
+        Directory.Delete(folder, true);
+        return new UninstallOutcome(true, 0, null);
+    };
+
+    [Fact]
+    public async Task TakesTheInnermostAppOfAPath()
+    {
+        using var system = new StandIn(SystemKind.Windows);
+        Uninstalls(system);
+        system.Program("Steam", "Valve", "Games/Steam");
+        system.Program("Terraria", "Re-Logic", "Games/Steam/steamapps/common/Terraria");
+        // Another game there, that nobody registered. It is not Steam.
+        system.Write("Games/Steam/steamapps/common/Other/Other.exe");
+        Assert.Equal(1, (await Run(system, "", "remove", system.At("Games/Steam/steamapps/common/Other"), "--yes")).Code);
+        Assert.Empty(system.Runner.Ran);
+        Assert.Equal(0, (await Run(system, "", "remove", system.At("Games/Steam/steamapps/common/Terraria"), "--yes")).Code);
+        Assert.Equal(["Steam"], (await system.Engine.ListAsync()).Select(app => app.Name));
+    }
+
+    [Theory, InlineData("typo", 1), InlineData("slash", 0), InlineData("inside", 0), InlineData("around", 0)]
+    public async Task KeepsWhatIsTakenOutHoweverItIsWritten(string how, int expected)
+    {
+        using var demo = Demo.Create(SystemKind.Windows);
+        string folder = demo.At("home/me/AppData/Local/Inkwell");
+        string written = how switch { "typo" => folder + "l", "slash" => folder.Replace('\\', '/') + "/", "inside" => Path.Combine(folder, "Cache"), _ => Path.GetDirectoryName(folder)! };
+        Assert.Equal(expected, (await Run(demo, "", "remove", "Inkwell", "--dry-run", "--without", written)).Code);
+        Assert.Equal(expected, (await Run(demo, "", "remove", "Inkwell", "--yes", "--without", written)).Code);
+        Assert.True(Directory.Exists(folder));
+        // A path that means nothing is found out before the app is gone.
+        Assert.Equal(expected == 1 ? 0 : 1, demo.Runner.Ran.Count);
+    }
+
+    [Fact]
+    public async Task NeverTakesASecondPathForAnApp()
+    {
+        using var demo = Demo.Create(SystemKind.Windows);
+        Assert.Equal(2, (await Run(demo, "", "remove", "Inkwell", "--yes", "--without", demo.At("home/me/AppData/Local/Inkwell"), demo.At("Program Files/Sundial"))).Code);
+        Assert.Empty(demo.Runner.Ran);
+    }
+
+    [Theory, InlineData(true), InlineData(false)]
+    public async Task AnAppThatStaysKeepsWhatItShares(bool force)
+    {
+        using var system = new StandIn(SystemKind.Windows);
+        Uninstalls(system);
+        system.Program("Kiln", "Potter");
+        system.Program("Kiln Pro", "Potter");
+        system.Write("home/me/AppData/Roaming/Kiln/settings.db");
+        string shared = system.At("home/me/AppData/Roaming/Kiln");
+        if (force)
+            system.Write("Program Files/Kiln Pro/my.docx");
+        string plan = (await Run(system, "", ["remove", "Kiln", "Kiln Pro", "--dry-run", .. force ? new[] { "--force" } : []])).Text;
+        Assert.Contains($"[{(force ? " " : "x")}] {shared}", plan);
+        await Run(system, "", ["remove", "Kiln", "Kiln Pro", "--yes", .. force ? new[] { "--force" } : []]);
+        Assert.Equal(force, Directory.Exists(system.At("Program Files/Kiln Pro")));
+        Assert.Equal(force, Directory.Exists(shared));
+    }
+
+    [Fact]
+    public async Task AnAppThatIsTakenOutKeepsItsSettings()
+    {
+        using var system = new StandIn(SystemKind.Windows);
+        var app = system.Program("Kiln", "Potter");
+        system.Write("home/me/AppData/Roaming/Kiln/settings.db");
+        Assert.Equal(1, (await Run(system, "", "remove", "Kiln", "--force", "--yes", "--without", app.Location!)).Code);
+        Assert.True(Directory.Exists(app.Location) && Directory.Exists(system.At("home/me/AppData/Roaming/Kiln")) && system.Registry.KeyExists(app.RegistryKey!));
+    }
+
+    [Fact]
+    public async Task SaysWhichOthersGoToo()
+    {
+        using var demo = Demo.Create(SystemKind.Linux);
+        demo.Commands.Answer("apt-get -s remove inkwell", "Remv inkwell [1]\nRemv sundial [1]\n");
+        Assert.Contains("sundial", (await Run(demo, "n\n", "remove", "Inkwell", "--quiet")).Text);
+        var (code, text) = await Run(demo, "", "remove", "Inkwell", "--yes");
+        Assert.True(code == 1 && text.Contains("--also"), text);
+        Assert.Contains("Inkwell", (await Run(demo, "", "list")).Text);
+        var (_, json, _) = await RunBoth(demo, "", "", "remove", "Inkwell", "--yes", "--also", "--json");
+        Assert.Contains("sundial", Objects(json)[0].GetProperty("alsoRemoved").EnumerateArray().Select(name => name.GetString()));
+    }
+
+    [Fact]
+    public async Task ShowsWhatAQuestionIsAbout()
+    {
+        using var demo = Demo.Create(SystemKind.Windows);
+        Assert.Contains("[x]", (await Run(demo, "y\nn\n", "remove", "Inkwell", "--quiet")).Text);
+    }
+
+    /// <summary>Without --yes, Ctrl+C is a no to the question that would come, and the results are still written.</summary>
+    [Fact]
+    public async Task TellsWhatWasDoneAfterAStop()
+    {
+        using var demo = Demo.Create(SystemKind.Windows);
+        var uninstall = demo.Runner.Uninstall;
+        demo.Runner.Uninstall = (program, arguments) => { demo.Stopping!.Cancel(); return uninstall(program, arguments); };
+        var (code, text, _) = await RunBoth(demo, "y\ny\n", "", "remove", "Inkwell", "Sundial", "--json");
+        Assert.Equal(130, code);
+        Assert.Equal([true, false], Objects(text).Select(one => one.GetProperty("removed").GetBoolean()));
+        Assert.True(Directory.Exists(demo.At("home/me/AppData/Local/Inkwell")));
+    }
+
+    [Fact]
+    public async Task RemovesNothingWithoutAHistory()
+    {
+        using var demo = Demo.Create(SystemKind.Windows);
+        Directory.CreateDirectory(demo.Paths.Data);
+        await File.WriteAllTextAsync(Path.Combine(demo.Paths.Data, "History"), "in the way");
+        Assert.Equal(1, (await Run(demo, "", "remove", "Inkwell", "Sundial", "--yes")).Code);
+        Assert.Empty(demo.Runner.Ran);
+    }
+
+    [Fact]
+    public async Task NeverJoinsLines()
+    {
+        using var demo = Demo.Create(SystemKind.Windows);
+        Assert.Equal(1, (await RunBoth(demo, null, "Kiln\nEditor\n", "remove", "-", "--yes")).Code);
+        Assert.Empty(demo.Runner.Ran);
+    }
+
+    /// <summary>Ctrl+C in a terminal goes to all programs in it. One that is removing something must not hear it.</summary>
+    [Fact]
+    public async Task ACommandDoesNotHearCtrlC()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        var commands = new SystemCommands();
+        var answer = await commands.RunAsync("sh", ["-c", "kill -INT $$; echo \"$1\"", "sh", "it's still 'here'"]);
+        Assert.Equal((0, "it's still 'here'\n"), (answer.ExitCode, answer.Output));
+        Assert.Equal(7, (await commands.RunAsync("sh", ["-c", "exit 7"])).ExitCode);
+        Assert.Equal(127, (await commands.RunAsync("no-such-command", [])).ExitCode);
+        string folder = Directory.CreateTempSubdirectory("odd-").FullName, brew = Path.Combine(folder, "brew"), path = Environment.GetEnvironmentVariable("PATH")!;
+        await File.WriteAllTextAsync(brew, "#!/bin/sh\nps -o pgid= -p $$\nexit 5\n");
+        File.SetUnixFileMode(brew, (UnixFileMode)0b111_101_101);
+        try
+        {
+            Environment.SetEnvironmentVariable("PATH", folder + ":" + path);
+            string mine = (await commands.RunAsync("sh", ["-c", "ps -o pgid= -p $$"])).Output.Trim();
+            var alone = await new SystemCommands().RunAsync("brew", ["uninstall", "--formula", "x"]);
+            var cask = await new SystemCommands().RunAsync("brew", ["uninstall", "--cask", "x"]);
+            Assert.True(alone.ExitCode == 5 && cask.ExitCode == 5, alone.Error + cask.Error);
+            Assert.NotEqual(mine, alone.Output.Trim());
+            Assert.Equal(mine, cask.Output.Trim());
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("PATH", path);
+            Directory.Delete(folder, true);
+        }
+    }
+
     [Fact]
     public async Task SortsSearchesAndMeasures()
     {

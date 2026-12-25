@@ -17,7 +17,8 @@ public partial class App : Application
     public static int Main(string[] args)
     {
         // Setup starts the app for a moment while it installs, updates or removes it. Velopack answers and ends it.
-        var setup = Velopack.VelopackApp.Build();
+        // An update is only put in place when somebody asks for it, and never in the middle of a removal or a script.
+        var setup = Velopack.VelopackApp.Build().SetAutoApplyOnStartup(false);
         OnSetup(setup);
         setup.Run();
         if (args is [WindowsElevation.Switch, var pipe, var hash])

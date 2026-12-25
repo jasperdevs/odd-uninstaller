@@ -15,7 +15,7 @@ the window is not in it, and when a command in it does not exist.
 | `Clear` | not needed: a command starts with nothing chosen |
 | `Copy as command` | not needed: it is one |
 | An app dropped on the window | `remove PATH` |
-| The question before it starts, and what goes too | `remove NAME --dry-run` |
+| The question before it starts, and what goes too | `remove NAME` asks the same. `--dry-run` only shows it, and `--also` allows it with `--yes` |
 | `Close it`, for an app that is open | `remove NAME`, which asks |
 | `End it`, for an app that does not close | `remove NAME --end` |
 | `Stop` | Ctrl+C. What is running is finished first |
@@ -50,10 +50,13 @@ Two more have no button: `open` shows the window, and `completions` writes what 
 ## What scripts can count on
 
 - `--yes` takes what is certain. It never guesses a name and never takes a leftover that isn't certain. `--with` does that, one path at a time.
-- When one of the names isn't there or isn't clear, nothing is removed.
+- When one of the names isn't there or isn't clear, nothing is removed. The same goes for a path after `--with` or `--without` that isn't among what belongs to the app.
+- An app that others need stays with `--yes`, because they would go too. `--also` allows that.
+- `--without` also keeps a leftover when the path is inside of it. Write `--with` and `--without` again for each path.
+- An app that stays keeps its settings, also with `--force`.
 - A pattern such as `'Contoso *'` needs 3 letters or more. `-` reads names from a pipe, one on each line.
-- Ctrl+C lets the uninstaller that is running finish, because half an app is worse. The ones after it stay. A second Ctrl+C ends OddUninstaller at once.
-- With `--yes`, uninstallers are asked to work without questions, as with `--silent`. Some show a window anyway.
+- Ctrl+C lets the uninstaller that is running finish, because half an app is worse. The ones after it stay. With `--yes` the leftovers of the finished one still go. Without, they stay and are listed. A second Ctrl+C ends OddUninstaller at once. On a Mac, a Homebrew app from a cask hears Ctrl+C itself, because it may have to ask for the password.
+- With `--yes`, with several apps, or after `settings silent on`, uninstallers are asked to work without questions, as with `--silent`. Some show a window anyway.
 
 ## The fields of --json
 
@@ -63,7 +66,7 @@ Each result is one object on a line of its own. These fields stay. New ones can 
 |---|---|
 | `list` | `id`, `name`, `version`, `publisher`, `source`, `sizeBytes`, `installedOn`, `lastUsed`, `location`, `canBeRemoved`, `protectedBecause` |
 | `leftovers` | `app` (as in `list`) and `leftovers`: `path`, `kind`, `sizeBytes`, `certainty` (`sure`, `likely`, `unsure`), `reason`, `needsAdmin`, `selected` |
-| `remove` | `app`, `removed`, `problem`, `historyId`, `items` (as in `history`), `notSelected` (as in `leftovers`) |
+| `remove` | `app`, `removed`, `alsoRemoved`, `problem`, `historyId`, `items` (as in `history`), `notSelected` (as in `leftovers`) |
 | `remove --dry-run` | `app`, `wouldBeRemoved`, `problem`, `alsoRemoved`, `leftovers` (as above) |
 | `history`, `undo` | `id`, `app`, `version`, `source`, `removedAt`, `appRemoved`, `canBePutBack`, `items`: `path`, `kind`, `removed`, `error`, `restored`, `canBePutBack` |
 | `settings` | `name`, `value`, `values`, `about` |

@@ -1,0 +1,109 @@
+"""
+Measures OddUninstaller on Windows, beside Bulk Crap Uninstaller, and prints tables for docs-internal/SPEED.md.
+
+    python scripts/speed/windows.py OddUninstaller.exe folder-of-the-other
+
+speed.yml runs it on a clean machine of GitHub, after installing Notepad++ there. Nothing is removed: both only list, and
+both only look for what belongs to Notepad++ in their dry run. Each runs once before it counts, and then they take turns.
+"""
+import ctypes
+import ctypes.wintypes as w
+import json
+import pathlib
+import platform
+import statistics
+import subprocess
+import sys
+import tempfile
+import time
+
+APP, OTHER = pathlib.Path(sys.argv[1]).resolve(), pathlib.Path(sys.argv[2]).resolve()
+COMMAND = APP.parent / "command" / "odduninstaller.exe"
+BCU = next(OTHER.rglob("win-x64/BCU-console.exe"), None) or next(OTHER.rglob("BCU-console.exe"))
+WANTED = "Notepad++"
+ROUNDS = 7
+
+FILTER = pathlib.Path(tempfile.mkdtemp()) / "one.bcul"
+FILTER.write_text(f"""<?xml version="1.0"?>
+<UninstallList><Filters><Filter><Name>one</Name><ComparisonEntries><FilterCondition><ComparisonMethod>Contains</ComparisonMethod>
+<FilterText>{WANTED}</FilterText><TargetPropertyId>DisplayName</TargetPropertyId></FilterCondition></ComparisonEntries></Filter></Filters></UninstallList>""", encoding="utf-8")
+
+
+def run(*words):
+    begin = time.perf_counter()
+    done = subprocess.run([str(word) for word in words], stdin=subprocess.DEVNULL, capture_output=True)
+    took = (time.perf_counter() - begin) * 1000
+    return took, done.returncode, (done.stdout + done.stderr).decode("utf-8", "replace")
+
+
+def table(title, **lanes):
+    """Each lane is a command. The first round is not counted."""
+    times = {name: [] for name in lanes}
+    for i in range(ROUNDS + 1):
+        for name, words in lanes.items():
+            took, code, text = run(*words)
+            if i == 0:
+                print(f"\n--- {name}: {' '.join(map(str, words))} (code {code})\n" + "\n".join(text.splitlines()[-25:]))
+            else:
+                times[name].append(took)
+    print(f"\n| {title} | Time | From, to |\n|---|---|---|")
+    for name, all_ in times.items():
+        print(f"| {name.replace('_', ' ')} | {statistics.median(all_):.0f} ms | {min(all_):.0f}, {max(all_):.0f} |")
+
+
+def windows_of(process):
+    found = []
+
+    @ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
+    def look(window, _):
+        owner = w.DWORD()
+        ctypes.windll.user32.GetWindowThreadProcessId(window, ctypes.byref(owner))
+        if owner.value == process and ctypes.windll.user32.IsWindowVisible(window) and ctypes.windll.user32.GetWindowTextLengthW(window):
+            found.append(window)
+        return True
+
+    ctypes.windll.user32.EnumWindows(look, 0)
+    return found
+
+
+def answers(window):
+    """Whether the window takes a message now, and does not only stand there."""
+    result = ctypes.c_size_t()
+    return ctypes.windll.user32.SendMessageTimeoutW(window, 0, 0, 0, 2, 5000, ctypes.byref(result)) != 0
+
+
+def opening(name, *words):
+    times, memory, busy = [], 0, 0
+    for i in range(6):
+        begin = time.perf_counter()
+        process = subprocess.Popen([str(word) for word in words])
+        while not (found := windows_of(process.pid)) and time.perf_counter() - begin < 30:
+            time.sleep(0.002)
+        if found and answers(found[0]):
+            times.append((time.perf_counter() - begin) * 1000)
+        if i == 5:
+            time.sleep(20)
+            ask = f"$a=(Get-Process -Id {process.pid}).TotalProcessorTime.TotalMilliseconds; Start-Sleep 20; $b=(Get-Process -Id {process.pid}).TotalProcessorTime.TotalMilliseconds; $m=(Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Filter 'IDProcess={process.pid}').WorkingSetPrivate/1MB; ConvertTo-Json @($m, (($b-$a)/200))"
+            memory, busy = json.loads(run("powershell", "-NoProfile", "-Command", ask)[2])
+        process.kill()
+        process.wait()
+        time.sleep(1)
+    if times:
+        print(f"| {name} | {times[0]:.0f} ms | {statistics.median(times[1:]):.0f} ms | {memory:.0f} MB | {busy:.1f} % |")
+    else:
+        print(f"| {name} | no window | | {memory:.0f} MB | {busy:.1f} % |")
+
+
+print(run("powershell", "-NoProfile", "-Command", "(Get-CimInstance Win32_Processor).Name; (Get-CimInstance Win32_OperatingSystem).Caption; (Get-CimInstance Win32_ComputerSystem).NumberOfLogicalProcessors")[2])
+print(platform.platform(), run(COMMAND, "--version")[2])
+apps = [json.loads(line) for line in run(COMMAND, "list", "--json", "--quiet")[2].splitlines()]
+print(len(apps), "apps in OddUninstaller's list")
+
+print("\n| Opening the window | First time | After that | Memory | Processor after 20 s |\n|---|---|---|---|---|")
+opening("OddUninstaller", APP)
+for other in sys.argv[3:]:
+    opening(pathlib.Path(other).stem, other)
+
+table("Starting a command", OddUninstaller=(COMMAND, "--version"), Bulk_Crap_Uninstaller=(BCU, "help"))
+table("The list of apps", OddUninstaller=(COMMAND, "list", "--json"), OddUninstaller_with_every_size=(COMMAND, "list", "--sizes", "--json"), Bulk_Crap_Uninstaller=(BCU, "list", "/F=json"))
+table(f"What belongs to {WANTED}", OddUninstaller=(COMMAND, "remove", WANTED + "*", "--dry-run"), Bulk_Crap_Uninstaller=(BCU, "uninstall", FILTER, "/N", "/U", "/Q", "/J=VeryGood"))

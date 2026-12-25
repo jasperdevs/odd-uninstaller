@@ -72,7 +72,22 @@ internal static class Updates
         if (await manager.CheckForUpdatesAsync().WaitAsync(TimeSpan.FromSeconds(20), stop) is not { } update)
             return;
         await manager.DownloadUpdatesAsync(update, progress, stop);
+        OnlyOne();
         manager.ApplyUpdatesAndRestart(update);
+    }
+
+    /// <summary>The updater ends whatever runs from the folder of the app. Another window may be removing something.</summary>
+    private static void OnlyOne()
+    {
+        foreach (var process in System.Diagnostics.Process.GetProcessesByName(System.IO.Path.GetFileNameWithoutExtension(Environment.ProcessPath)))
+            using (process)
+                try
+                {
+                    if (process.Id != Environment.ProcessId && process.MainModule?.FileName == Environment.ProcessPath)
+                        throw new System.IO.IOException("OddUninstaller is open somewhere else. Close it and try again.");
+                }
+                // It ended just now, or belongs to somebody else.
+                catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { }
     }
 
     /// <summary>The same from a terminal. The newer version is put in place when this one has ended.</summary>
@@ -87,7 +102,9 @@ internal static class Updates
                 throw new InvalidOperationException($"This copy was not installed, so it can't update itself. Get the newest one from {Website}");
             if (await manager.CheckForUpdatesAsync().WaitAsync(stop) is not { } update)
                 return $"{Version} is the newest version.";
+            OnlyOne();
             await manager.DownloadUpdatesAsync(update, null, stop);
+            OnlyOne();
             manager.WaitExitThenApplyUpdates(update, silent: true, restart: false);
             return $"Version {update.TargetFullRelease.Version} is being installed.";
         }

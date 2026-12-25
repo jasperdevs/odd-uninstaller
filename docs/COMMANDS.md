@@ -81,8 +81,9 @@ odduninstaller remove NAME...
 | `--force` | leave out the app's own uninstaller, when it is broken |
 | `--end` | end an app that is open and doesn't close |
 | `--keep` | leave the leftovers where they are |
-| `--with PATH...` | also remove this leftover, though it isn't certain |
-| `--without PATH...` | keep this leftover |
+| `--also` | with --yes, let apps go too that need this one |
+| `--with PATH...` | also remove this leftover, though it isn't certain. Write --with again for each one |
+| `--without PATH...` | keep this leftover. Write --without again for each one |
 | `--files-from FILE` | take the names from this file, one on each line. - reads a pipe |
 | `--json` | write the result as JSON, one object on each line |
 | `--quiet` | no progress and no notes, only results and errors |

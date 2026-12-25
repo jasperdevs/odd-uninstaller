@@ -50,7 +50,7 @@ public sealed class History(string folder)
                 try
                 {
                     // Somebody may have changed the file, or it is only half there.
-                    if (JsonSerializer.Deserialize<HistoryEntry>(File.ReadAllText(file), Json) is { Id: not null, AppName: not null } entry)
+                    if (JsonSerializer.Deserialize<HistoryEntry>(Files.ReadWhole(file), Json) is { Id: not null, AppName: not null } entry)
                         all.Add(entry with { Items = [.. (entry.Items ?? []).Where(item => item?.Path is not null)] });
                 }
                 catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or NotSupportedException) { }
@@ -60,6 +60,13 @@ public sealed class History(string folder)
     private static string SafeId(string id) => id.All(c => char.IsAsciiLetterOrDigit(c) || c == '-') && id.Length > 0 ? id : throw new ArgumentException("Not an id: " + id);
 
     public void Save(HistoryEntry entry) => Files.WriteWhole(Path.Combine(Entries, SafeId(entry.Id) + ".json"), JsonSerializer.Serialize(entry, Json));
+
+    /// <summary>Throws when nothing can be written. Asked before an app goes, because without a history nothing could be put back.</summary>
+    public void Check()
+    {
+        Files.WriteWhole(Path.Combine(Entries, "check.tmp"), "");
+        File.Delete(Path.Combine(Entries, "check.tmp"));
+    }
 
     /// <summary>Takes it off the list, with its backups. What is in the Recycle Bin or Trash stays there.</summary>
     public void Forget(HistoryEntry entry)

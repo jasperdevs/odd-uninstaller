@@ -43,5 +43,9 @@ The Rust start and the commands are copies too: `core/border`, `core/walk`, `cor
 
 What could be better there:
 
+- `PATH...` after an option means "write the option again". People read it like `NAME...`, and in `--without A B` the B became an app to remove. `Commands.cs` refuses that here. Help should say it in another way.
+- `Terminal` sets the encoding of the console's input and never puts it back.
+- `OnPath` treats a user `Path` in the registry that is no text as empty, and then writes over it.
+- After Ctrl+C, `Run.Confirm` still asks and then throws the answer away.
 - `OnPath` can add and remove, but not say whether the command is on. `TerminalCommand.Windows.cs` reads that itself.
 - On Linux and macOS `OnPath` makes a link. An app that has its window and its commands in one program can't tell from a link that nobody wants a window, so a script puts `cli` in front here.

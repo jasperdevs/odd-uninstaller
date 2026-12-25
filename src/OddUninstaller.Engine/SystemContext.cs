@@ -162,7 +162,19 @@ public sealed class SystemCommands : ICommands
 
     public async Task<CommandResult> RunAsync(string command, IReadOnlyList<string> arguments, CancellationToken stop = default, TimeSpan? limit = null)
     {
-        var start = new ProcessStartInfo(Find(command) ?? command)
+        string program = Find(command) ?? command;
+        IReadOnlyList<string> words = arguments;
+        if (!OperatingSystem.IsWindows() && Has("sh"))
+        {
+            // Ctrl+C in a terminal goes to everything that runs in it, and would leave half an app. What is ignored here
+            // stays ignored in what is started. Homebrew listens to it all the same, so it gets a group of its own. Not
+            // for a cask: that may ask for the password, and then has to be in front.
+            bool alone = command == "brew" && !arguments.Contains("--cask") && Has("bash");
+            words = ["-c", alone ? "set -m; \"$@\" & wait $!" : "trap '' INT; exec \"$@\"", "sh", program, .. arguments];
+            program = Find(alone ? "bash" : "sh")!;
+        }
+
+        var start = new ProcessStartInfo(program)
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
@@ -170,7 +182,7 @@ public sealed class SystemCommands : ICommands
             UseShellExecute = false,
             CreateNoWindow = true,
         };
-        foreach (var argument in arguments)
+        foreach (var argument in words)
             start.ArgumentList.Add(argument);
         // The words of the commands are read, so they have to be the English ones.
         start.Environment["LC_ALL"] = "C";

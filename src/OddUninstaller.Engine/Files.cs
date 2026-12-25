@@ -156,6 +156,21 @@ public static class Files
         return !file.IsInvalid && GetFileInformationByHandle(file, out var known) ? $"{known.Volume:x8}-{known.IdHigh:x8}{known.IdLow:x8}" : null;
     }
 
+    /// <summary>Reads a file that <see cref="WriteWhole"/> may just be replacing, here or in another process.</summary>
+    public static string ReadWhole(string path)
+    {
+        for (int tries = 0; ; tries++)
+            try
+            {
+                using var reader = new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+                return reader.ReadToEnd();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && tries < 5)
+            {
+                Thread.Sleep(10);
+            }
+    }
+
     /// <summary>Writes a file so that it is either the old one or the new one, never half of it.</summary>
     public static void WriteWhole(string path, string text)
     {
