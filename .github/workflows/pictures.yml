@@ -7,6 +7,8 @@ on:
       ground:
         description: What lies behind the windows of the Mac
         default: 26272B
+      only:
+        description: Only one of them, mac, terminal, or linux
 
 permissions:
   contents: read
@@ -16,11 +18,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { os: macos-26-intel, name: mac }
-          - { os: macos-26-intel, name: terminal }
-          - { os: ubuntu-24.04, name: linux }
-    runs-on: ${{ matrix.os }}
+        name: ${{ fromJSON(inputs.only && format('["{0}"]', inputs.only) || '["mac", "terminal", "linux"]') }}
+    runs-on: ${{ matrix.name == 'linux' && 'ubuntu-24.04' || 'macos-26-intel' }}
     timeout-minutes: 25
     env:
       RUST: 1.95.0

@@ -50,13 +50,20 @@ step 5
 SHOW
 chmod +x "$RUNNER_TEMP/show.sh"
 "$RUNNER_TEMP/screen" terminal "$RUNNER_TEMP/Pictures.terminal" "$RUNNER_TEMP/show.sh"
-shown() { for _ in $(seq 80); do [ -e "$RUNNER_TEMP/shown-$1" ] && return; sleep 0.5; done; return 1; }
-# On a slow machine its first start can hang. Then it is ended and starts again.
-for try in 1 2 3 4; do
-    open "$RUNNER_TEMP/Pictures.terminal"
-    shown 0 && break
+shown() { for _ in $(seq "${2:-80}"); do [ -e "$RUNNER_TEMP/shown-$1" ] && return; sleep 0.5; done; return 1; }
+# On a slow machine its first start can take minutes, or hang. Then it is ended and starts in another way.
+for try in 1 2 3; do
+    case $try in
+        1) open "$RUNNER_TEMP/Pictures.terminal" ;;
+        2) open -a Terminal; sleep 20; open "$RUNNER_TEMP/Pictures.terminal" ;;
+        3) open -a Terminal "$RUNNER_TEMP/show.sh" ;;
+    esac
+    shown 0 240 && break
     screencapture -x "$out/screen-terminal-$try.png"
-    [ $try = 4 ] && { echo "Terminal did not start."; exit 1; }
+    ps -axo pid,etime,stat,command | grep -i "terminal\|show.sh\|login" | grep -v grep || true
+    "$RUNNER_TEMP/screen" window Terminal || true
+    sample Terminal 1 2>/dev/null | head -60 || true
+    [ $try = 3 ] && { echo "Terminal did not start."; exit 1; }
     killall Terminal || true
     sleep 5
 done
