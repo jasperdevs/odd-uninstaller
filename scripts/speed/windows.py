@@ -10,6 +10,7 @@ turns.
 import ctypes
 import ctypes.wintypes as w
 import json
+import os
 import pathlib
 import platform
 import statistics
@@ -118,9 +119,12 @@ apps = [json.loads(line) for line in run(COMMAND, "list", "--json", "--quiet")[2
 print(len(apps), "apps in OddUninstaller's list")
 
 print("\n| Opening the window | First time | After that | Memory | Processor after 1 min | Longest wait for an answer in the first 12 s |\n|---|---|---|---|---|---|")
-opening("OddUninstaller", APP)
-for other in sys.argv[3:]:
-    opening(pathlib.Path(other).stem, other)
+# Whoever is first on a new machine also waits for what both need. ODD_FIRST=other turns it around.
+both = [("OddUninstaller", APP)] + [(pathlib.Path(other).stem, other) for other in sys.argv[3:]]
+for name, program in reversed(both) if os.environ.get("ODD_FIRST") == "other" else both:
+    opening(name, program)
+if os.environ.get("ODD_FIRST"):
+    sys.exit()
 
 table("Starting a command", OddUninstaller=(COMMAND, "--version"), Bulk_Crap_Uninstaller=(BCU, "help"))
 table("The list of apps", OddUninstaller=(COMMAND, "list", "--json"), OddUninstaller_with_every_size=(COMMAND, "list", "--sizes", "--json"), Bulk_Crap_Uninstaller=(BCU, "list", "/F=json"))

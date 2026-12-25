@@ -7,6 +7,9 @@ on:
       run:
         description: The number of a run of "Build". Empty takes the newest release
         required: false
+      first:
+        description: '"other" or "ours" only measures the start, with that one first'
+        required: false
 
 permissions:
   contents: read
@@ -23,6 +26,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       RUN: ${{ inputs.run }}
+      ODD_FIRST: ${{ inputs.first }}
     steps:
       - uses: actions/checkout@v5
       - name: Get the programs
