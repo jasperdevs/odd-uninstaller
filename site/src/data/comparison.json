@@ -1,0 +1,15 @@
+{
+  "apps": ["OddUninstaller", "Revo Free", "Geek", "Bulk Crap Uninstaller", "AppCleaner", "Pearcleaner"],
+  "rows": [
+    ["c.price", [null, "fact.1.t"], [null, "fact.1.t"], [null, "c.personal"], [null, "fact.1.t"], [null, "c.unknown"], [null, "fact.1.t"]],
+    ["c.systems", [null, "Windows, Mac, Linux"], [null, "Windows"], [null, "Windows"], [null, "Windows"], [null, "Mac"], [null, "Mac"]],
+    ["c.size", [null, "c.notYet"], [null, "11 MB"], [null, "5 MB"], [null, "9 MB"], [null, "4 MB"], [null, "10 MB"]],
+    ["c.open", ["yes"], [null, "c.unknown"], [null, "c.unknown"], ["yes"], [null, "c.unknown"], ["partly", "c.source"]],
+    ["c.leftovers", ["yes"], ["yes"], ["yes"], ["yes"], ["yes"], ["yes"]],
+    ["c.why", ["yes"], [null, "c.unknown"], [null, "c.unknown"], ["partly", "c.rating"], [null, "c.unknown"], [null, "c.unknown"]],
+    ["c.several", ["yes"], ["partly", "c.pro"], ["partly", "c.pro"], ["yes"], [null, "c.unknown"], ["yes"]],
+    ["c.broken", ["yes", "c.programs"], ["partly", "c.pro"], ["yes"], ["yes"], [null, "c.unknown"], [null, "c.unknown"]],
+    ["c.back", ["yes", "c.history"], ["partly", "c.binBackup"], [null, "c.unknown"], ["partly", "c.binBackup"], ["yes", "c.last"], ["yes", "c.last10"]],
+    ["c.commands", ["yes"], [null, "c.unknown"], [null, "c.unknown"], ["yes"], [null, "c.unknown"], ["yes"]]
+  ]
+}

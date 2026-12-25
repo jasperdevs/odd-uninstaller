@@ -2,6 +2,7 @@
 bin/
 obj/
 artifacts/
+/site/dist/
 node_modules/
 *.user
 .vs/
