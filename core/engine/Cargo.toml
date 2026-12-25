@@ -1,0 +1,20 @@
+[package]
+name = "odd-engine"
+description = "The slow work of OddUninstaller"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+name = "odd_engine"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+odd-border = { path = "../border" }
+odd-walk = { path = "../walk" }
+
+[lints]
+workspace = true

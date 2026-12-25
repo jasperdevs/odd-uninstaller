@@ -9,42 +9,22 @@ namespace OddUninstaller.Services;
 /// <summary>The commands with the settings, updates and windows of this program.</summary>
 internal static class CommandPrompt
 {
-    public static int Run(string[] arguments, UninstallEngine engine)
+    /// <summary>"cli" is what odduninstaller puts in front, so that it never opens a window by itself.</summary>
+    public static bool IsCommand(string[] typed) => typed is ["cli", ..] || Commands.Has(Program(() => throw new InvalidOperationException()), typed);
+
+    public static int Run(string[] typed, Func<UninstallEngine> engine) => Program(engine).RunAsync(typed is ["cli", ..] ? typed[1..] : typed).GetAwaiter().GetResult();
+
+    /// <summary>All commands, as the program has them.</summary>
+    internal static Odd.Commands.CommandLine Program(Func<UninstallEngine> engine) => Commands.For(engine, new CommandHost
     {
-        using var stop = new CancellationTokenSource();
-        Console.CancelKeyPress += (_, e) =>
-        {
-            // The first time it ends when nothing is half done. The second time it just ends.
-            e.Cancel = !stop.IsCancellationRequested;
-            stop.Cancel();
-        };
-        var host = new CommandHost
-        {
-            Version = Updates.Version,
-            DataFolder = AppPaths.Data,
-            Website = Updates.Website,
-            Settings = () => SettingsOf(Settings.Load()),
-            CanAsk = !Console.IsInputRedirected,
-            Update = Updates.RunAsync,
-            News = NewsAsync,
-            Open = Open,
-            Stop = stop.Token,
-        };
-        // Names of apps can be in any alphabet. The terminal gets its own way of writing back.
-        var before = Console.OutputEncoding;
-        try
-        {
-            if (OperatingSystem.IsWindows())
-                Console.OutputEncoding = new System.Text.UTF8Encoding(false);
-            return CommandLine.RunAsync(arguments, engine, Console.Out, Console.Error, Console.In, host).GetAwaiter().GetResult();
-        }
-        finally
-        {
-            Console.Out.Flush();
-            if (OperatingSystem.IsWindows() && !Console.IsOutputRedirected)
-                Console.OutputEncoding = before;
-        }
-    }
+        Version = Updates.Version,
+        DataFolder = AppPaths.Data,
+        Website = Updates.Website,
+        Settings = () => SettingsOf(Settings.Load()),
+        Update = Updates.RunAsync,
+        News = NewsAsync,
+        Open = Open,
+    });
 
     /// <summary>Every setting of the window, by a short name. A test compares them.</summary>
     internal static IReadOnlyList<CommandSetting> SettingsOf(Settings settings)
@@ -90,7 +70,7 @@ internal static class CommandPrompt
             }),
             Switch("updates", "Look for updates when the window opens", () => settings.CheckForUpdates, on => settings.CheckForUpdates = on),
             Switch("news", "Show what is new after an update", () => settings.ShowNewsAfterUpdate, on => settings.ShowNewsAfterUpdate = on),
-            new("command", "Have odduninstaller in every terminal", ["on", "off"], () => TerminalCommand.IsOn ? "on" : "off", value =>
+            new("terminal", "Have odduninstaller in every terminal", ["on", "off"], () => TerminalCommand.IsOn ? "on" : "off", value =>
             {
                 if (value is not ("on" or "off"))
                     return false;

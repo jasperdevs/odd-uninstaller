@@ -10,6 +10,8 @@ src/OddUninstaller.Tests          the engine on stand-in computers, and a few te
 src/OddUninstaller.Windows.Tests  the windows on Windows, in memory, with pictures
 src/OddUninstaller.Desktop.Tests  the windows as on Linux and macOS, in memory, with pictures
 scripts/pack, scripts/try         make the packages, and use them on a real computer (Actions only: it installs and removes)
+core                              the slow work, in Rust, and odduninstaller.exe for the terminal of Windows
+cli/Odd.Commands                  how commands look and answer, the same in every Odd app
 external/odd-snap                 OddSnap, pinned. See SHARED-CODE.md
 ```
 
@@ -32,6 +34,18 @@ dictionary instead of the real ones, for any of the three systems.
 
 `Protection` is the part that says no. It knows the folders of the system and the person, resolves links before it answers, and
 lives below the window and the command line, so neither can go around it. When it is unsure it says no.
+
+### Rust
+
+What takes long is in `core/engine`, a library that lies beside the program as `odd_engine`. For now that is measuring folders.
+It was moved because it is many times faster there, see [SPEED.md](SPEED.md), and what isn't faster stays in C#. `core/border`
+and `core/csharp/Odd.Core` are the way between the two. A panic becomes an exception and never ends the app. `dotnet build`
+builds the library too, so Rust has to be installed.
+
+### Commands
+
+`Commands.cs` has every command, over the same engine as the windows. `docs/COMMANDS.md` is made from it (run the tests with
+`UPDATE_COMMANDS=1`), and `docs/FEATURES.md` has every part of the window beside its command.
 
 ### Administrator
 

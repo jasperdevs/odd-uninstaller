@@ -126,4 +126,7 @@
     </ItemGroup>
   </Target>
 
+  <!-- The Rust engine, beside the program. -->
+  <Import Project="..\..\core\csharp\Native.targets" />
+
 </Project>

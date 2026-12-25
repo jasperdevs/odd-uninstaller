@@ -14,7 +14,7 @@ public class ReviewTests
     private static async Task<(int Code, string Text)> Run(StandIn system, params string[] words)
     {
         using var output = new StringWriter();
-        int code = await CommandLine.RunAsync(words, system.Engine, output, output, new StringReader(""));
+        int code = await Commands.For(() => system.Engine, new CommandHost()).RunAsync(words, new Odd.Commands.Terminal(output, output, ""));
         return (code, output.ToString());
     }
 

@@ -71,7 +71,7 @@ public partial class MainWindow
         if (TerminalCommand.IsPossible)
         {
             SettingsList.Children.Add(WindowParts.Heading("Terminal"));
-            SettingsList.Children.Add(Parts.Card(this, "\uE756", Parts.T("Command in every terminal"), Parts.T("Type odduninstaller help in a new terminal to see what it can do."), CommandSwitch()));
+            SettingsList.Children.Add(Parts.Card(this, "\uE756", Parts.T("Use in the terminal"), Parts.T(OperatingSystem.IsMacOS() ? "Type odduninstaller in any new terminal. This can add a line to the file .zprofile." : "Type odduninstaller in any new terminal."), CommandSwitch()));
         }
 
         SettingsList.Children.Add(WindowParts.Heading("Updates"));
@@ -167,10 +167,22 @@ public partial class MainWindow
         OpenLink(AppPaths.Data);
     }
 
+#if WINDOWS
+    private static void OfferCommand() { } // Setup did it.
+#else
+    /// <summary>On a Mac without Homebrew the terminal has to be told where to look, and that is in a file of the person.</summary>
+    private void OfferCommand()
+    {
+        if (_settings.IsNew && TerminalCommand.IsPossible && TerminalCommand.ChangesProfile && Ask("Use OddUninstaller in the terminal?", "It adds a line to the file .zprofile, so that every new terminal knows odduninstaller. You can change it in the settings.", "Use it", danger: false))
+            TerminalCommand.Try(on: true);
+    }
+#endif
+
     // News
 
     private async Task LookForNewsAsync()
     {
+        OfferCommand();
         if (_settings.CheckForUpdates)
             await CheckForUpdatesAsync(said: false);
         if (_settings.IsNew)

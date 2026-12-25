@@ -186,12 +186,7 @@ public partial class MainWindow
     internal Action<string> CopyText { get; set; } = Parts.Copy;
 
     /// <summary>What does the same in a terminal. An app that shares its name with another one goes by its id.</summary>
-    internal string CommandFor(IReadOnlyList<InstalledApp> apps) => $"{CommandHelp.Program} remove " + string.Join(' ', apps.Select(app => Quoted(_apps.Count(other => other.Name.Equals(app.Name, StringComparison.OrdinalIgnoreCase)) > 1 ? app.Id : app.Name)));
-
-    /// <summary>In quotes that every shell takes as they are. On Windows a name has no " in it, and ' doubled is only for PowerShell.</summary>
-    private static string Quoted(string word) => word.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-') && word[0] != '-' ? word
-        : OperatingSystem.IsWindows() ? word.IndexOfAny(['$', '`']) >= 0 ? "'" + word.Replace("'", "''") + "'" : "\"" + word + "\""
-        : "'" + word.Replace("'", "'\\''") + "'";
+    internal string CommandFor(IReadOnlyList<InstalledApp> apps) => Odd.Commands.Quoting.Line(Commands.Program, ["remove", .. apps.Select(app => _apps.Count(other => other.Name.Equals(app.Name, StringComparison.OrdinalIgnoreCase)) > 1 ? app.Id : app.Name)]);
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
     {

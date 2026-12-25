@@ -63,6 +63,9 @@ internal sealed class StandIn : IDisposable
     public const string Uninstall = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\";
 
     /// <summary>A normal Windows program with its folder and its entry.</summary>
+    /// <summary>What Ctrl+C sets, for a test that stops in the middle.</summary>
+    public CancellationTokenSource? Stopping { get; set; }
+
     public InstalledApp Program(string name, string publisher, string? folder = null, string hive = "HKCU", string? key = null)
     {
         string place = Make(folder ?? $"Program Files/{name}");

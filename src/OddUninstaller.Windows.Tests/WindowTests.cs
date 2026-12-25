@@ -309,8 +309,7 @@ public class WindowTests
         var window = Open(system, SystemKind.Windows, dark: false);
         try
         {
-            string quote = OperatingSystem.IsWindows() ? "\"" : "'";
-            Assert.Equal($"odduninstaller remove Inkwell {quote}Kiln Editor{quote}", window.CommandFor([.. window.Apps.Where(app => app.Name is "Inkwell" or "Kiln Editor")]));
+            Assert.Equal("odduninstaller remove Inkwell 'Kiln Editor'", window.CommandFor([.. window.Apps.Where(app => app.Name is "Inkwell" or "Kiln Editor")]));
         }
         finally
         {

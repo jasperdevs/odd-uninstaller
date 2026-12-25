@@ -13,6 +13,12 @@
     <RollForward>Major</RollForward>
   </PropertyGroup>
 
+  <!-- The slow work, in Rust. A project that starts also imports core/csharp/Native.targets, which builds it. -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\core\csharp\Odd.Core\Odd.Core.csproj" />
+    <ProjectReference Include="..\..\cli\Odd.Commands\Odd.Commands.csproj" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="OddUninstaller" />
     <InternalsVisibleTo Include="OddUninstaller.Tests" />

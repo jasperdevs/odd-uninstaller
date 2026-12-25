@@ -17,14 +17,15 @@ Whoever continues should be able to start from here. Tick things off as they are
 - [x] Engine: list, own uninstaller, leftovers with reasons, history and undo, protection, administrator helper
 - [x] Engine tests on stand-in computers
 - [x] Store apps on Windows
-- [x] Command line
+- [x] Command line, with everything that the window does
+- [x] Rust for what takes long
 - [x] App: list, removal, history, settings, what's new, updates
 - [x] Actions on all three systems, with pictures of the windows
 - [x] Real removals on clean runners (`scripts/try`)
 - [x] Logo, wordmark, icons
 - [x] Packages, and a test that installs, updates and removes them
 - [x] Website, live. It offers downloads by itself once there is a release
-- [ ] Review by somebody new, fixes
+- [x] Review by somebody new, fixes
 - [ ] First release (`release.yml`, by tag)
 - [ ] Other languages, for the app and the website
 

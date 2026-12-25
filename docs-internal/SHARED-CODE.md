@@ -38,3 +38,10 @@ Then look at the pictures the tests make, and commit the submodule.
 - The addresses and the name of the app in one place, so that `UpdateService` and `WhatsNewWindow` could be shared.
 
 These are copies from [odd-suite](https://github.com/jasperdevs/odd-suite): `site/src/tokens.css`, `site/src/fonts/`, `scripts/logo/logo.py`, and `assets/odduninstaller-name.svg`, which its `font/wordmark.py` writes. After a change of the logo, run `scripts/logo/make.py` and make the name again.
+
+The Rust start and the commands are copies too: `core/border`, `core/walk`, `core/csharp`, `cli/Odd.Commands`, and `.github/workflows/core.yml`. Change them there, not here. `core/engine` and `core/command` are ours.
+
+What could be better there:
+
+- `OnPath` can add and remove, but not say whether the command is on. `TerminalCommand.Windows.cs` reads that itself.
+- On Linux and macOS `OnPath` makes a link. An app that has its window and its commands in one program can't tell from a link that nobody wants a window, so a script puts `cli` in front here.

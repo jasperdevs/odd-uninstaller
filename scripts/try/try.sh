@@ -19,7 +19,7 @@ check() { # what, command...
 }
 not() { ! "$@"; }
 listed() { "$app" list | grep -qi -- "$1"; }
-until_version() { for _ in $(seq 60); do [ "$("$app" --version 2>/dev/null | tr -d '\r\n')" = "$1" ] && return 0; sleep 1; done; "$app" --version; return 1; }
+until_version() { for _ in $(seq 60); do [ "$("$app" --version 2>/dev/null | tr -d '\r\n')" = "odduninstaller $1" ] && return 0; sleep 1; done; "$app" --version; return 1; }
 
 case $RUNNER_OS in
 Windows)
@@ -74,10 +74,10 @@ sleep 2
 say "The command that comes with it"
 [ -n "${command:-}" ] || command=$(ls /opt/homebrew/bin/odduninstaller /usr/local/bin/odduninstaller "$HOME/.local/bin/odduninstaller" 2>/dev/null | head -1)
 check "a new terminal finds it" in_path
-check "it answers" test "$("$command" --version | tr -d '\r\n')" = 0.0.1
-"$command" settings command off
+check "it answers" test "$("$command" --version | tr -d '\r\n')" = "odduninstaller 0.0.1"
+"$command" settings terminal off
 check "it can be turned off" not in_path
-"$app" cli settings command on
+"$app" cli settings terminal on
 check "it can be turned on again" in_path
 
 say "Update it"
@@ -122,9 +122,10 @@ app_file=$app app=$command
 
 say "Every command"
 code() { local expected=$1; shift; "$app" "$@" < /dev/null > "$RUNNER_TEMP/out.txt" 2> "$RUNNER_TEMP/err.txt"; local got=$?; [ $got = "$expected" ] || { echo "code $got"; head -5 "$RUNNER_TEMP/out.txt" "$RUNNER_TEMP/err.txt"; return 1; }; }
-json() { [ "$RUNNER_OS" = Windows ] && local python=python || local python=python3; "$app" "$@" --json | "$python" -c 'import json,sys; print(len(json.load(sys.stdin)))' > /dev/null; }
-check "no words show the help" code 0
+json() { [ "$RUNNER_OS" = Windows ] && local python=python || local python=python3; "$app" "$@" --json | "$python" -c 'import json,sys; [json.loads(line) for line in sys.stdin]' > /dev/null; }
+check "no words show the help" code 2
 check "a word it doesn't know is a mistake" code 2 frobnicate
+check "a name that isn't there" code 1 remove "Nothing like this" --yes
 for word in list leftovers remove history undo forget settings update news open about completions; do
     check "help $word" code 0 help $word
 done
@@ -161,7 +162,7 @@ remove() { # name, leftover, how to see that it is there...
     mkdir -p "$leftover" "$leftover-of-somebody-else"
     echo hello > "$leftover/settings.txt"
     "$app" leftovers "$name" || true
-    check "a script that doesn't say yes gets no" code 2 remove "$name"
+    check "a script that doesn't say yes gets no" code 3 remove "$name"
     check "it shows what it would do" code 0 remove "$name" --dry-run
     check "that changed nothing" "$@"
     # Only the package manager of Linux needs an administrator. Everything else stays with this account.
@@ -240,7 +241,7 @@ Windows)
     check "Windows does not list it" not reg query 'HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\JasperDevs.OddUninstaller'
     ;;
 *)
-    "$app" settings command off
+    "$app" settings terminal off
     check "the command is gone" not in_path
     ls -l "$app_file"
     ;;

@@ -3,5 +3,21 @@
 version = 4
 
 [[package]]
+name = "odd-border"
+version = "1.0.0"
+
+[[package]]
+name = "odd-engine"
+version = "1.0.0"
+dependencies = [
+ "odd-border",
+ "odd-walk",
+]
+
+[[package]]
+name = "odd-walk"
+version = "1.0.0"
+
+[[package]]
 name = "odduninstaller"
-version = "0.1.0"
+version = "1.0.0"

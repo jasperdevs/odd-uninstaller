@@ -24,4 +24,7 @@
     <ProjectReference Include="..\OddUninstaller\OddUninstaller.csproj" />
   </ItemGroup>
 
+  <!-- The Rust engine, beside the program. -->
+  <Import Project="..\..\core\csharp\Native.targets" />
+
 </Project>

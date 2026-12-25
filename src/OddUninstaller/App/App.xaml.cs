@@ -22,11 +22,10 @@ public partial class App : Application
         setup.Run();
         if (args is [WindowsElevation.Switch, var pipe, var hash])
             return WindowsElevation.ServeAsync(pipe, hash, Computer.Real()).GetAwaiter().GetResult();
-        // "cli" is what odduninstaller puts in front, so that it never opens a window by itself.
-        if (args is ["cli", ..] || CommandLine.IsCommand(args))
+        if (CommandPrompt.IsCommand(args))
         {
             UseTerminal();
-            return CommandPrompt.Run(args is ["cli", ..] ? args[1..] : args, CreateEngine());
+            return CommandPrompt.Run(args, CreateEngine);
         }
 
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Error("app", e.ExceptionObject as Exception ?? new InvalidOperationException("Unknown"));

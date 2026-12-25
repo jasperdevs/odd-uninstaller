@@ -1,5 +1,7 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Odd.Commands;
 using OddUninstaller.Engine;
 using Xunit;
 
@@ -9,25 +11,31 @@ public class CommandLineTests
 {
     private static async Task<(int Code, string Text)> Run(StandIn demo, string answer, params string[] words)
     {
-        var (code, text, problems) = await RunBoth(demo, answer, null, words);
+        var (code, text, problems) = await RunBoth(demo, answer, "", words);
         return (code, text + problems);
     }
 
-    private static async Task<(int Code, string Text, string Problems)> RunBoth(StandIn demo, string answer, CommandHost? host, params string[] words)
+    private static async Task<(int Code, string Text, string Problems)> RunBoth(StandIn demo, string? answer, string piped, params string[] words)
     {
         using StringWriter output = new(), problems = new();
-        int code = await CommandLine.RunAsync(words, demo.Engine, output, problems, new StringReader(answer), host);
+        using var stop = new CancellationTokenSource();
+        demo.Stopping = stop;
+        // Null is a pipe, where nobody can answer.
+        var terminal = answer is null ? new Terminal(output, problems, null, new MemoryStream(Encoding.UTF8.GetBytes(piped))) : new Terminal(output, problems, answer);
+        int code = await Commands.For(() => demo.Engine, new CommandHost()).RunAsync(words, terminal, stop.Token);
         return (code, output.ToString(), problems.ToString());
     }
+
+    /// <summary>One on each line.</summary>
+    private static List<JsonElement> Objects(string text) => [.. text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => JsonSerializer.Deserialize<JsonElement>(line))];
 
     [Theory, InlineData(SystemKind.Windows), InlineData(SystemKind.Mac), InlineData(SystemKind.Linux)]
     public async Task ListsRemovesAndPutsBack(SystemKind kind)
     {
         using var demo = Demo.Create(kind);
-        var (code, text, _) = await RunBoth(demo, "", null, "list", "--json");
+        var (code, text, _) = await RunBoth(demo, "", "", "list", "--json");
         Assert.Equal(0, code);
-        using (var list = JsonDocument.Parse(text))
-            Assert.Contains(list.RootElement.EnumerateArray(), app => app.GetProperty("name").GetString() == "Inkwell");
+        Assert.Contains(Objects(text), app => app.GetProperty("name").GetString() == "Inkwell");
 
         (code, text) = await Run(demo, "", "remove", "Inkwell", "--yes");
         Assert.True(code == 0, text);
@@ -87,27 +95,26 @@ public class CommandLineTests
     public async Task NeverMakesAScriptWait()
     {
         using var demo = Demo.Create(SystemKind.Windows);
-        var script = new CommandHost { CanAsk = false };
-        var (code, text, problems) = await RunBoth(demo, "y\n", script, "remove", "Inkwell");
-        Assert.Equal(2, code);
+        var (code, text, problems) = await RunBoth(demo, null, "y\n", "remove", "Inkwell");
+        Assert.Equal(3, code);
         Assert.Empty(text);
         Assert.Contains("--yes", problems);
-        Assert.Equal(1, (await RunBoth(demo, "y\n", script, "remove", "Inkw", "--yes")).Code); // a guess
-        Assert.Contains("Inkwell", (await RunBoth(demo, "", script, "list")).Text);
+        Assert.Equal(1, (await RunBoth(demo, null, "y\n", "remove", "Inkw", "--yes")).Code); // a guess
+        Assert.Contains("Inkwell", (await RunBoth(demo, null, "", "list")).Text);
         Assert.Empty(demo.Engine.History.Load());
-        Assert.Empty((await RunBoth(demo, "", script, "list")).Problems);
+        Assert.Empty((await RunBoth(demo, null, "", "list", "--quiet")).Problems);
     }
 
     [Fact]
     public async Task ShowsWhatItWouldDo()
     {
         using var demo = Demo.Create(SystemKind.Windows);
-        var (code, text, _) = await RunBoth(demo, "", null, "remove", "Inkwell", "Sundial", "--dry-run", "--json");
+        var (code, text, _) = await RunBoth(demo, "", "", "remove", "Inkwell", "Sundial", "--dry-run", "--json");
         Assert.Equal(0, code);
-        using var plan = JsonDocument.Parse(text);
-        Assert.Equal(["Inkwell", "Sundial"], plan.RootElement.EnumerateArray().Select(one => one.GetProperty("app").GetProperty("name").GetString()));
-        Assert.All(plan.RootElement.EnumerateArray(), one => Assert.True(one.GetProperty("wouldBeRemoved").GetBoolean()));
-        Assert.Contains(plan.RootElement[0].GetProperty("leftovers").EnumerateArray(), left => left.GetProperty("selected").GetBoolean());
+        var plan = Objects(text);
+        Assert.Equal(["Inkwell", "Sundial"], plan.Select(one => one.GetProperty("app").GetProperty("name").GetString()));
+        Assert.All(plan, one => Assert.True(one.GetProperty("wouldBeRemoved").GetBoolean()));
+        Assert.Contains(plan[0].GetProperty("leftovers").EnumerateArray(), left => left.GetProperty("selected").GetBoolean());
         Assert.Contains("Nothing was changed", (await Run(demo, "", "remove", "Inkwell", "--dry-run")).Text);
         Assert.Empty(demo.Runner.Ran);
         Assert.Empty(demo.Engine.History.Load());
@@ -123,8 +130,8 @@ public class CommandLineTests
         Assert.Equal(2, (await Run(demo, "", "remove", "*", "--yes")).Code);
         Assert.Equal(2, (await Run(demo, "", "remove", "a*", "--yes")).Code);
         Assert.Equal(1, (await Run(demo, "", "remove", "Zzz*", "--yes")).Code);
-        var (code, text) = await Run(demo, "Sundial\n\n", "remove", "Inkw*", "-", "--yes");
-        Assert.True(code == 0, text);
+        var (code, _, problems) = await RunBoth(demo, null, "Sundial\n\n", "remove", "Inkw*", "-", "--yes");
+        Assert.True(code == 0, problems);
         Assert.Equal(2, demo.Runner.Ran.Count);
         Assert.Equal(["Inkwell", "Sundial"], demo.Engine.History.Load().Select(entry => entry.AppName).Order());
         // Without the quotes it is still one app.
@@ -175,10 +182,9 @@ public class CommandLineTests
     public async Task StopsBetweenApps()
     {
         using var demo = Demo.Create(SystemKind.Windows);
-        using var stop = new CancellationTokenSource();
         var uninstall = demo.Runner.Uninstall;
-        demo.Runner.Uninstall = (program, arguments) => { stop.Cancel(); return uninstall(program, arguments); };
-        var (code, _, problems) = await RunBoth(demo, "", new CommandHost { Stop = stop.Token }, "remove", "Inkwell", "Sundial", "--yes");
+        demo.Runner.Uninstall = (program, arguments) => { demo.Stopping!.Cancel(); return uninstall(program, arguments); };
+        var (code, _, problems) = await RunBoth(demo, "", "", "remove", "Inkwell", "Sundial", "--yes");
         Assert.True(code == 130, problems);
         Assert.Single(demo.Runner.Ran);
         Assert.False(Directory.Exists(demo.At("home/me/AppData/Local/Inkwell")));
@@ -191,10 +197,9 @@ public class CommandLineTests
         using var demo = Demo.Create(SystemKind.Windows);
         async Task<List<JsonElement>> List(params string[] words)
         {
-            var (code, text, problems) = await RunBoth(demo, "", null, ["list", "--json", .. words]);
+            var (code, text, problems) = await RunBoth(demo, "", "", ["list", "--json", .. words]);
             Assert.True(code == 0, problems);
-            using var list = JsonDocument.Parse(text);
-            return [.. list.RootElement.EnumerateArray().Select(one => one.Clone())];
+            return Objects(text);
         }
 
         Assert.All(await List("blue"), app => Assert.Contains("Blue", app.GetProperty("name").GetString()));
@@ -206,29 +211,46 @@ public class CommandLineTests
         Assert.Equal(2, (await Run(demo, "", "list", "--yes")).Code);
     }
 
+    /// <summary>It is made from the commands. UPDATE_COMMANDS writes it again.</summary>
     [Fact]
-    public async Task EveryCommandHasHelpAndCompletions()
+    public void ThePageOfCommandsIsUpToDate()
     {
-        using var demo = Demo.Create(SystemKind.Windows);
-        foreach (var command in CommandHelp.Commands)
-        {
-            var (code, text) = await Run(demo, "", command.Name, "--help");
-            Assert.Equal(0, code);
-            Assert.Contains($"odduninstaller {command.Name}", text);
-            Assert.NotEmpty(command.Examples);
-            Assert.All(command.Options, option => Assert.True(CommandHelp.Options.ContainsKey(option), option));
-        }
-
-        foreach (var shell in new[] { "powershell", "bash", "zsh", "fish" })
-            Assert.All(CommandHelp.Commands, command => Assert.Contains(command.Name, CommandHelp.Completions(shell)!));
+        string file = Path.Combine(TextTests.Source(), "..", "docs", "COMMANDS.md");
+        string page = Help.Markdown(Commands.For(() => throw new InvalidOperationException(), new CommandHost()), "The commands of OddUninstaller").ReplaceLineEndings("\n");
+        if (Environment.GetEnvironmentVariable("UPDATE_COMMANDS") is not null)
+            File.WriteAllText(file, page);
+        Assert.Equal(page, File.ReadAllText(file).ReplaceLineEndings("\n"));
     }
 
-    /// <summary>Whatever the window can do has a command, or docs-internal/COMMANDS.md says why not.</summary>
+    /// <summary>With the words of docs/FEATURES.md, which promises that they stay.</summary>
+    [Theory]
+    [InlineData("list", "list")]
+    [InlineData("leftovers", "leftovers", "Inkwell")]
+    [InlineData("remove --dry-run", "remove", "Inkwell", "--dry-run")]
+    [InlineData("remove", "remove", "Inkwell", "--yes")]
+    [InlineData("history", "history")]
+    [InlineData("about", "about")]
+    public async Task WritesTheFieldsThatArePromised(string row, params string[] words)
+    {
+        using var demo = Demo.Create(SystemKind.Windows);
+        if (row == "history")
+            await Run(demo, "", "remove", "Inkwell", "--yes");
+        var (_, text, problems) = await RunBoth(demo, "", "", [.. words, "--json"]);
+        Assert.True(text.Length > 0, problems);
+        string promised = File.ReadAllLines(Path.Combine(TextTests.Source(), "..", "docs", "FEATURES.md")).SkipWhile(line => !line.StartsWith("## The fields", StringComparison.Ordinal)).First(line => line.StartsWith($"| `{row}`", StringComparison.Ordinal));
+        var fields = Regex.Matches(promised, @"`(\w+)`").Select(match => match.Groups[1].Value).ToHashSet();
+        var first = Objects(text)[0];
+        Assert.All(first.EnumerateObject(), field => Assert.Contains(field.Name, fields));
+        if (row is "leftovers" or "history")
+            Assert.All(first.GetProperty(row == "history" ? "items" : row)[0].EnumerateObject(), field => Assert.Contains(field.Name, fields));
+    }
+
+    /// <summary>Whatever the window can do has a command, or docs/FEATURES.md says why not.</summary>
     [Fact]
     public void EverythingInTheWindowIsACommand()
     {
         string root = Path.GetFullPath(Path.Combine(TextTests.Source(), ".."));
-        string table = File.ReadAllText(Path.Combine(root, "docs-internal", "COMMANDS.md"));
+        string table = File.ReadAllText(Path.Combine(root, "docs", "FEATURES.md"));
         string left = string.Join('\n', table.Split('\n').TakeWhile(line => !line.StartsWith("## ", StringComparison.Ordinal)).Where(line => line.StartsWith('|')));
         string code = string.Join('\n', Directory.GetFiles(Path.Combine(root, "src", "OddUninstaller", "UI"), "*.*").Select(File.ReadAllText));
         // Buttons, answers of questions, settings, and pages.
@@ -237,7 +259,8 @@ public class CommandLineTests
             .Concat(Regex.Matches(code, "<RadioButton[^>]*Content=\"([^\"]+)\"").Select(match => match.Groups[1].Value)).Distinct().ToList();
         Assert.True(parts.Count > 20, string.Join(", ", parts));
         Assert.Equal("", string.Join(", ", parts.Where(part => !left.Contains($"`{part}`", StringComparison.Ordinal))));
+        var commands = Commands.For(() => throw new InvalidOperationException(), new CommandHost()).Commands.Select(command => command.Name).ToList();
         foreach (Match used in Regex.Matches(left, @"\| `(\w+)[^|]*\|$", RegexOptions.Multiline))
-            Assert.NotNull(CommandHelp.Find(used.Groups[1].Value));
+            Assert.Contains(used.Groups[1].Value, commands);
     }
 }

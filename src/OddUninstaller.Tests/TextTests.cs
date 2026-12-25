@@ -29,7 +29,7 @@ public partial class TextTests
         foreach (string file in Files("OddUninstaller", "*.cs").Concat(Files("OddUninstaller.Desktop", "*.cs")).Concat(Files("OddUninstaller.Engine", "*.cs")))
         {
             // The command line is English only, and so is what is written to the log.
-            if (Path.GetFileName(file) is "CommandLine.cs" or "CommandHelp.cs" or "CommandPrompt.cs" or "Log.cs" or "Updates.cs")
+            if (Path.GetFileName(file) is "Commands.cs" or "CommandPrompt.cs" or "Log.cs" or "Updates.cs")
                 continue;
             foreach (string line in File.ReadLines(file).Where(line => !line.TrimStart().StartsWith("//", StringComparison.Ordinal)))
                 foreach (Match match in Literal().Matches(line).Where(match => match.Groups["text"].Length > 0 && match.Groups["before"].Value != "$"))

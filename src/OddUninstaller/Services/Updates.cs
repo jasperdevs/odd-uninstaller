@@ -76,39 +76,24 @@ internal static class Updates
     }
 
     /// <summary>The same from a terminal. The newer version is put in place when this one has ended.</summary>
-    public static async Task<int> RunAsync(bool onlyLook, System.IO.TextWriter output)
+    public static async Task<string> RunAsync(bool onlyLook, CancellationToken stop)
     {
         try
         {
             if (onlyLook)
-            {
-                await output.WriteLineAsync(await CheckAsync() is { } newer ? $"There is version {newer}. odduninstaller update installs it." : $"{Version} is the newest version.");
-                return 0;
-            }
-
+                return await CheckAsync(stop) is { } newer ? $"There is version {newer}. odduninstaller update installs it." : $"{Version} is the newest version.";
             var manager = Manager();
             if (!manager.IsInstalled)
-            {
-                await Console.Error.WriteLineAsync($"This copy was not installed, so it can't update itself. Get the newest one from {Website}");
-                return 1;
-            }
-
-            if (await manager.CheckForUpdatesAsync() is not { } update)
-            {
-                await output.WriteLineAsync($"{Version} is the newest version.");
-                return 0;
-            }
-
-            await manager.DownloadUpdatesAsync(update);
+                throw new InvalidOperationException($"This copy was not installed, so it can't update itself. Get the newest one from {Website}");
+            if (await manager.CheckForUpdatesAsync().WaitAsync(stop) is not { } update)
+                return $"{Version} is the newest version.";
+            await manager.DownloadUpdatesAsync(update, null, stop);
             manager.WaitExitThenApplyUpdates(update, silent: true, restart: false);
-            await output.WriteLineAsync($"Version {update.TargetFullRelease.Version} is being installed.");
-            return 0;
+            return $"Version {update.TargetFullRelease.Version} is being installed.";
         }
-        catch (Exception ex)
+        catch (System.Net.Http.HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
         {
-            Log.Error("updates.command", ex);
-            await Console.Error.WriteLineAsync(ex is System.Net.Http.HttpRequestException { StatusCode: System.Net.HttpStatusCode.NotFound } ? "There is no release to compare with." : ex.Message);
-            return 1;
+            throw new InvalidOperationException("There is no release to compare with.", ex);
         }
     }
 

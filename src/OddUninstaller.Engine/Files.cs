@@ -111,6 +111,7 @@ public static class Files
         }
     }
 
+    /// <summary>In bytes, without what links lead to and what can't be read. Null when it isn't there. Rust does it, see SPEED.md.</summary>
     public static long? Size(string path, CancellationToken stop = default)
     {
         try
@@ -121,15 +122,7 @@ public static class Files
                 return new FileInfo(path).Length;
             if (!Directory.Exists(path))
                 return null;
-            long total = 0;
-            foreach (var file in AllFiles(path, stop))
-            {
-                try { total += file.Length; }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
-            }
-
-            return total;
+            return Odd.Core.Engine.Run("size", new Odd.Core.Ask().Path(Path.GetFullPath(path)), static (ref Odd.Core.Answer answer) => answer.Number(), cancel: stop);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

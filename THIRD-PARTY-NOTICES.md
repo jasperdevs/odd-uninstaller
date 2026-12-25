@@ -7,6 +7,7 @@ under these licenses. All of them may be used in a program under the GPL 3.
 |---|---|---|---|
 | [OddSnap](https://github.com/jasperdevs/odd-snap): windows, controls and services | every version | GPL-3.0 | jasperdevs |
 | [.NET](https://github.com/dotnet/runtime), with System.Text.Json and System.IO.Pipelines | macOS and Linux. On Windows, setup installs it when it is missing | MIT | .NET Foundation and contributors |
+| [Rust](https://github.com/rust-lang/rust)'s standard library, inside `odd_engine` and the command | every version | MIT or Apache-2.0 | The Rust Project contributors |
 | [Velopack](https://github.com/velopack/velopack) 0.0.1298: setup and updates | every version | MIT | Velopack Ltd. |
 | [NuGet.Versioning](https://github.com/NuGet/NuGet.Client) 6.14.0 | every version | Apache-2.0 | Microsoft Corporation |
 | [WPF UI](https://github.com/lepoco/wpfui) 4.3.0, with [Fluent System Icons](https://github.com/microsoft/fluentui-system-icons) | Windows | MIT | Leszek Pomianowski and WPF UI contributors, Microsoft Corporation |

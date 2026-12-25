@@ -32,7 +32,7 @@ public partial class App
     /// </summary>
     static partial void OnFirstWindow(bool isNew)
     {
-        if (isNew || OddUninstaller.Services.TerminalCommand.IsSomewhereElse)
+        if (isNew && !OddUninstaller.Services.TerminalCommand.ChangesProfile || OddUninstaller.Services.TerminalCommand.IsSomewhereElse)
             OddUninstaller.Services.TerminalCommand.Try(on: true);
     }
 

@@ -6,6 +6,8 @@ namespace OddUninstaller.Services;
 /// </summary>
 internal static partial class TerminalCommand
 {
+    private const string Name = OddUninstaller.Engine.Commands.Program;
+
     /// <summary>False for a copy that has no lasting place, such as one that runs from its source.</summary>
     public static partial bool IsPossible { get; }
 

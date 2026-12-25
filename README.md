@@ -105,20 +105,45 @@
 
 It would rather leave something behind than remove too much. What belongs to the system, to you, or to another app is refused by the engine itself, not only by the window.
 
-## Command line
+## In the terminal too
 
-```
-OddUninstaller list
-OddUninstaller leftovers NAME
-OddUninstaller remove NAME
-OddUninstaller undo
+Everything the window does, a script can do as well. The command is `odduninstaller`, and it works in every new terminal.
+
+See what belongs to an app, and why:
+
+```bash
+odduninstaller leftovers Inkwell
 ```
 
-`OddUninstaller help` shows everything else. On a Mac the program is `/Applications/OddUninstaller.app/Contents/MacOS/OddUninstaller`, and on Linux it is the AppImage.
+Remove two apps, with their leftovers:
+
+```bash
+odduninstaller remove Inkwell 'Kiln Editor'
+```
+
+Only look at what would happen:
+
+```bash
+odduninstaller remove Inkwell --dry-run
+```
+
+Put back what was removed last:
+
+```bash
+odduninstaller undo
+```
+
+Everything that is installed, the largest first, for your scripts:
+
+```bash
+odduninstaller list --sizes --sort size --json
+```
+
+It asks before it removes anything, unless you add `--yes`. [All commands](docs/COMMANDS.md), and [what the window does beside them](docs/FEATURES.md).
 
 ## Build from source
 
-You need the [.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0).
+You need the [.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0) and [Rust](https://rustup.rs).
 
 ```bash
 git clone --recurse-submodules https://github.com/jasperdevs/odd-uninstaller

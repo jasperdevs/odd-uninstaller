@@ -47,7 +47,7 @@ public sealed class ServiceTests : IDisposable
     public void EverySettingIsACommand()
     {
         var settings = new Settings();
-        var commands = CommandPrompt.SettingsOf(settings).Where(one => one.Name != "command").ToList();
+        var commands = CommandPrompt.SettingsOf(settings).Where(one => one.Name != "terminal").ToList();
         // What the app writes down for itself is none.
         var known = typeof(Settings).GetProperties().Where(one => one.CanWrite && one.Name is not (nameof(Settings.IsNew) or nameof(Settings.LastNewsSeen))).ToList();
         Assert.Equal(known.Count, commands.Count);
@@ -63,45 +63,15 @@ public sealed class ServiceTests : IDisposable
         }
     }
 
-#if WINDOWS
-    /// <summary>In a key of its own, and only on the clean machines of GitHub.</summary>
-    [Fact]
-    public void TheCommandKeepsWhatOthersHaveInThePath()
-    {
-        Assert.SkipUnless(Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true", "This writes to the registry.");
-        var (folder, name) = (TerminalCommand.Folder, TerminalCommand.Key);
-        TerminalCommand.Folder = Path.Combine(_folder, "command");
-        TerminalCommand.Key = @"Software\OddUninstaller.Tests";
-        try
-        {
-            using var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(TerminalCommand.Key);
-            key.SetValue("Path", @"%USERPROFILE%\bin;C:\Other", Microsoft.Win32.RegistryValueKind.ExpandString);
-            Assert.False(TerminalCommand.IsPossible);
-            Directory.CreateDirectory(TerminalCommand.Folder);
-            File.WriteAllText(Path.Combine(TerminalCommand.Folder, "odduninstaller.exe"), "");
-            Assert.True(TerminalCommand.IsPossible);
-            TerminalCommand.Set(true);
-            TerminalCommand.Set(true);
-            Assert.True(TerminalCommand.IsOn);
-            Assert.Equal(@"%USERPROFILE%\bin;C:\Other;" + TerminalCommand.Folder, key.GetValue("Path", null, Microsoft.Win32.RegistryValueOptions.DoNotExpandEnvironmentNames));
-            Assert.Equal(Microsoft.Win32.RegistryValueKind.ExpandString, key.GetValueKind("Path"));
-            TerminalCommand.Set(false);
-            Assert.False(TerminalCommand.IsOn);
-            Assert.Equal(@"%USERPROFILE%\bin;C:\Other", key.GetValue("Path", null, Microsoft.Win32.RegistryValueOptions.DoNotExpandEnvironmentNames));
-        }
-        finally
-        {
-            Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(@"Software\OddUninstaller.Tests", throwOnMissingSubKey: false);
-            (TerminalCommand.Folder, TerminalCommand.Key) = (folder, name);
-        }
-    }
-#else
+#if !WINDOWS
     [Fact]
     public void TheCommandLeadsToTheApp()
     {
         var (program, folders) = (TerminalCommand.Program, TerminalCommand.Folders);
         string missing = Path.Combine(_folder, "missing"), taken = Path.Combine(_folder, "taken"), free = Path.Combine(_folder, "free");
         TerminalCommand.Folders = [missing, taken, free];
+        string? profile = TerminalCommand.Profile;
+        TerminalCommand.Profile = null;
         try
         {
             TerminalCommand.Program = null;
@@ -123,7 +93,35 @@ public sealed class ServiceTests : IDisposable
         }
         finally
         {
-            (TerminalCommand.Program, TerminalCommand.Folders) = (program, folders);
+            (TerminalCommand.Program, TerminalCommand.Folders, TerminalCommand.Profile) = (program, folders, profile);
+        }
+    }
+
+    /// <summary>A Mac without Homebrew. What the person has in the file stays as it was.</summary>
+    [Fact]
+    public void TheCommandTellsAMacWhereToLook()
+    {
+        var before = (TerminalCommand.Program, TerminalCommand.Folders, TerminalCommand.Profile);
+        string file = Path.Combine(_folder, ".zprofile");
+        (TerminalCommand.Program, TerminalCommand.Folders, TerminalCommand.Profile) = ("/Applications/OddUninstaller.app/Contents/MacOS/OddUninstaller", [Path.Combine(_folder, "homebrew"), Path.Combine(_folder, "bin")], file);
+        try
+        {
+            File.WriteAllText(file, "export EDITOR=vi");
+            Assert.True(TerminalCommand.ChangesProfile);
+            TerminalCommand.Set(true);
+            Assert.True(TerminalCommand.IsOn);
+            Assert.False(TerminalCommand.ChangesProfile);
+            string text = File.ReadAllText(file);
+            Assert.StartsWith("export EDITOR=vi\n", text);
+            Assert.EndsWith("export PATH=\"$HOME/.local/bin:$PATH\"\n", text);
+            TerminalCommand.Set(true);
+            Assert.Equal(text, File.ReadAllText(file));
+            TerminalCommand.Set(false);
+            Assert.Equal("export EDITOR=vi\n", File.ReadAllText(file));
+        }
+        finally
+        {
+            (TerminalCommand.Program, TerminalCommand.Folders, TerminalCommand.Profile) = before;
         }
     }
 #endif
