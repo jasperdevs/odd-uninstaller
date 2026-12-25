@@ -148,8 +148,8 @@ chmod +x App-OddUninstaller-Linux-x64.AppImage
 
 | Finding what belongs to Notepad++ | Time |
 |---|---|
-| OddUninstaller 0.1.0 | 1.4 s |
-| Bulk Crap Uninstaller 6.3 | 30.7 s |
+| OddUninstaller 0.2.0 | 0.7 s |
+| Bulk Crap Uninstaller 6.3 | 24.2 s |
 
 Bulk Crap Uninstaller does more in that time. It also searches all drives for programs that have no uninstaller. Measured on December 25, 2026, on a clean GitHub machine with 4 processors, Windows Server 2025, and 62 apps. The middle of 7 runs. [How to repeat it](docs-internal/SPEED.md)
 

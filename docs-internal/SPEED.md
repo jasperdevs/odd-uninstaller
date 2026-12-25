@@ -7,26 +7,27 @@ Everything here was measured on a release build. Nothing on the website or in th
 <!-- speed -->
 | Finding what belongs to Notepad++ | Time |
 |---|---|
-| OddUninstaller 0.1.0 | 1.4 s |
-| Bulk Crap Uninstaller 6.3 | 30.7 s |
+| OddUninstaller 0.2.0 | 0.7 s |
+| Bulk Crap Uninstaller 6.3 | 24.2 s |
 
 Measured on December 25, 2026, on a clean GitHub machine with 4 processors, Windows Server 2025, and 62 apps. The middle of 7 runs. Bulk Crap Uninstaller does more in that time. It also searches all drives for programs that have no uninstaller.
 <!-- /speed -->
 
-Both only looked, in their dry run, and took turns. Each ran once before it counted. The processor was an AMD EPYC 9V74.
+Both only looked, in their dry run, and took turns. Each ran once before it counted. The processor was an AMD EPYC 9V45.
 
-| | OddUninstaller 0.1.0 | From, to | Bulk Crap Uninstaller 6.3 | From, to |
+| | OddUninstaller 0.2.0 | From, to | Bulk Crap Uninstaller 6.3 | From, to |
 |---|---|---|---|---|
-| Starting a command | 190 ms | 182, 199 | 52 ms | 51, 62 |
-| The list of apps | 442 ms | 437, 466 | 18.1 s | 17.7, 19.0 |
-| The list with every size measured | 680 ms | 673, 693 | in the 18.1 s | |
-| What belongs to Notepad++ | 1.4 s | 1.4, 1.5 | 30.7 s | 30.4, 31.6 |
+| Starting a command | 146 ms | 143, 153 | 40 ms | 39, 41 |
+| The list of apps | 293 ms | 286, 304 | 12.7 s | 12.5, 13.0 |
+| The list with every size measured | 453 ms | 445, 467 | in the 12.7 s | |
+| What belongs to Notepad++ | 660 ms | 643, 679 | 24.2 s | 23.9, 24.7 |
 
 What to know about it:
 
 - Bulk Crap Uninstaller listed 661 entries there, and OddUninstaller 62. The machine is full of tools for developers. The other one lists each folder with a program in it, which OddUninstaller doesn't look for. On a usual PC the difference will be smaller.
 - For Notepad++ both found its folder, its shortcut, and its registry keys. OddUninstaller also found the folder with its settings. Bulk Crap Uninstaller also found its entry in Chocolatey.
 - Bulk Crap Uninstaller starts its command quicker.
+- Version 0.1.0 took 1.4 s, and the other one 30.7 s, on a machine with a slower processor, an AMD EPYC 9V74.
 
 To repeat it, start [speed.yml](../.github/workflows/speed.yml), or run it on a machine of your own where Notepad++ is installed:
 
@@ -53,6 +54,16 @@ Beside OddSnap 0.11.0, on 4 machines of GitHub. Each window was opened 6 times.
 - The goals are meant for the owner's computer. It was busy with other work all day, so a number from there would say nothing. That is still to be done.
 
 Size of the download: 8.4 MB on Windows, 48 to 50 MB on a Mac, and 45 to 47 MB on Linux. OddSnap's are 18, 71, and 69 MB. On Windows both need Microsoft's .NET 9, which the installer adds when it is missing.
+
+Version 0.2.0 was measured once more, on one machine with an AMD EPYC 9V45, and opened first there:
+
+| | OddUninstaller 0.2.0 | OddSnap |
+|---|---|---|
+| The first time | 2,682 ms | 638 ms |
+| After that | 603 ms | 566 ms |
+| Longest wait for an answer | 97 ms | 28 ms |
+| Memory | 54 MB | 47 MB |
+| Processor after a minute | 0.0 % | 0.1 % |
 
 ## Measuring a folder: C# or Rust
 
