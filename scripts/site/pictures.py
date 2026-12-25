@@ -40,9 +40,8 @@ def window(shot, width, style=""):
 
 def terminal(width, style=""):
     lines = (SHOTS / "commands.txt").read_text(encoding="utf-8").strip().split("\n")
-    lines = lines[:8] + lines[-4:]
     text = "\n".join(f"<i>{html.escape(line)}</i>" if line.startswith("    ") else html.escape(line) for line in lines)
-    return f'<div class="window terminal" style="width:{width}px;{style}"><b>Terminal</b><pre><u>&gt;</u> OddUninstaller leftovers Inkwell\n\n{text}</pre></div>'
+    return f'<div class="window terminal" style="width:{width}px;{style}"><b>Terminal</b><pre><u>&gt;</u> odduninstaller leftovers Inkwell\n\n{text}</pre></div>'
 
 
 # What each picture shows. A larger window runs over an edge, so that its text can be read.
@@ -72,10 +71,10 @@ STYLE = f"""
 @font-face {{ font-family: Onest; src: url(data:font/woff2;base64,{base64.b64encode(FONT.read_bytes()).decode()}); font-weight: 100 900; }}
 body {{ margin: 0; height: 100vh; display: grid; place-items: center; overflow: hidden; background: {TILE}; position: relative; }}
 .back {{ position: absolute; width: 135%; left: -17%; top: 50%; translate: 0 -50%; rotate: -14deg; opacity: 0.07; fill: #fff; }}
-.window {{ position: relative; border-radius: 12px; overflow: hidden; box-shadow: 0 30px 70px rgb(3 10 60 / 0.55), 0 0 0 1px rgb(255 255 255 / 0.16); }}
+.window {{ position: relative; border-radius: 12px; overflow: hidden; box-shadow: 0 30px 70px rgb(8 11 16 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.16); }}
 .window[style*="top:"], .window[style*="bottom:"] {{ position: absolute; }}
 .window > img {{ display: block; width: 100%; }}
-.terminal {{ background: #14171a; color: #f1f3f5; font: 19px/1.55 "Cascadia Mono", Consolas, monospace; }}
+.terminal {{ background: #14171a; color: #f1f3f5; font: 17px/1.5 "Cascadia Mono", Consolas, monospace; }}
 .terminal b {{ display: block; padding: 12px 20px; background: #24282d; font: 600 16px "Segoe UI", sans-serif; }}
 .terminal pre {{ margin: 0; padding: 22px 26px 30px; font: inherit; white-space: pre-wrap; }}
 .terminal i {{ color: #a2abb5; font-style: normal; }} .terminal u {{ color: #a9b2be; text-decoration: none; }}

@@ -55,7 +55,7 @@ Two more have no button: `open` shows the window, and `completions` writes what 
 - `--without` also keeps a leftover when the path is inside of it. Write `--with` and `--without` again for each path.
 - An app that stays keeps its settings, also with `--force`.
 - A pattern such as `'Contoso *'` needs 3 letters or more. `-` reads names from a pipe, one on each line.
-- Ctrl+C lets the uninstaller that is running finish, because half an app is worse. The ones after it stay. With `--yes` the leftovers of the finished one still go. Without, they stay and are listed. A second Ctrl+C ends OddUninstaller at once. On a Mac, a Homebrew app from a cask hears Ctrl+C itself, because it may have to ask for the password.
+- Ctrl+C lets the uninstaller that is running finish, because half an app is worse. The ones after it stay. With `--yes` the leftovers of the finished one still go. Without, they stay and are listed. A second Ctrl+C ends OddUninstaller at once. A Homebrew app from a cask hears Ctrl+C itself. It may have to ask for the password.
 - With `--yes`, with several apps, or after `settings silent on`, uninstallers are asked to work without questions, as with `--silent`. Some show a window anyway.
 
 ## The fields of --json
@@ -74,6 +74,6 @@ Each result is one object on a line of its own. These fields stay. New ones can 
 
 ## Where the command is
 
-- **Windows:** `command\odduninstaller.exe` in the folder of the app. Setup adds that folder to the person's own path, and removing OddUninstaller takes it out. It is a small Rust program that starts the app with `cli` in front and waits for it, because a terminal doesn't wait for a program with windows.
+- **Windows:** `command\odduninstaller.exe` in the folder of the app. Setup adds that folder to the person's own path, and removing OddUninstaller takes it out. It is a small Rust program that starts the app with `cli` in front and waits for it. A terminal doesn't wait for a program with windows.
 - **Linux:** a small script in `~/.local/bin`, made when the window opens for the first time. It starts the AppImage with `cli` in front.
-- **Mac:** the same script. With Homebrew it is in `/opt/homebrew/bin` or `/usr/local/bin`. Without, it is in `~/.local/bin`, and the first start offers to add a line to `~/.zprofile`, so that the terminal looks there.
+- **Mac:** the same script. With Homebrew it is in `/opt/homebrew/bin` or `/usr/local/bin`. Without, it is in `~/.local/bin`. The first start offers to add a line to `~/.zprofile`, so that the terminal looks there.

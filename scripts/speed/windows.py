@@ -85,7 +85,7 @@ def answers(window):
 
 
 def opening(name, *words):
-    times, memory, busy = [], 0, 0
+    times, memory, busy, waits = [], 0, 0, []
     for i in range(6):
         begin = time.perf_counter()
         process = subprocess.Popen([str(word) for word in words])
@@ -93,6 +93,12 @@ def opening(name, *words):
             time.sleep(0.002)
         if found and answers(found[0]):
             times.append((time.perf_counter() - begin) * 1000)
+        # How long a click would wait, while the list and the sizes are read.
+        while found and time.perf_counter() - begin < 12:
+            asked = time.perf_counter()
+            answers(found[0])
+            waits.append((time.perf_counter() - asked) * 1000)
+            time.sleep(0.005)
         if i == 5:
             time.sleep(60)  # until every size is known
             ask = f"$a=(Get-Process -Id {process.pid}).TotalProcessorTime.TotalMilliseconds; Start-Sleep 20; $b=(Get-Process -Id {process.pid}).TotalProcessorTime.TotalMilliseconds; $m=(Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Filter 'IDProcess={process.pid}').WorkingSetPrivate/1MB; ConvertTo-Json @($m, (($b-$a)/200))"
@@ -101,7 +107,7 @@ def opening(name, *words):
         process.wait()
         time.sleep(1)
     if times:
-        print(f"| {name} | {times[0]:.0f} ms | {statistics.median(times[1:]):.0f} ms | {memory:.0f} MB | {busy:.1f} % |")
+        print(f"| {name} | {times[0]:.0f} ms | {statistics.median(times[1:]):.0f} ms | {memory:.0f} MB | {busy:.1f} % | {max(waits):.0f} ms, over 100 ms: {sum(one > 100 for one in waits)} of {len(waits)} |")
     else:
         print(f"| {name} | no window | | {memory:.0f} MB | {busy:.1f} % |")
 
@@ -111,7 +117,7 @@ print(platform.platform(), run(COMMAND, "--version")[2])
 apps = [json.loads(line) for line in run(COMMAND, "list", "--json", "--quiet")[2].splitlines()]
 print(len(apps), "apps in OddUninstaller's list")
 
-print("\n| Opening the window | First time | After that | Memory | Processor after 1 min |\n|---|---|---|---|---|")
+print("\n| Opening the window | First time | After that | Memory | Processor after 1 min | Longest wait for an answer in the first 12 s |\n|---|---|---|---|---|---|")
 opening("OddUninstaller", APP)
 for other in sys.argv[3:]:
     opening(pathlib.Path(other).stem, other)

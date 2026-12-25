@@ -103,7 +103,7 @@
   </tr>
 </table>
 
-It would rather leave something behind than remove too much. What belongs to the system, to you, or to another app is refused by the engine itself, not only by the window.
+It would rather leave something behind than remove too much. What belongs to the system, to you, or to another app stays. The engine itself refuses it.
 
 ## In the terminal too
 

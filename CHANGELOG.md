@@ -8,3 +8,4 @@ The first version.
 - Removes apps with their own uninstaller first, then shows what they left behind
 - Every leftover says why it belongs to the app, and only certain ones are selected
 - Leftovers can be put back from the history
+- Everything also works as a command: `odduninstaller`, in every new terminal
