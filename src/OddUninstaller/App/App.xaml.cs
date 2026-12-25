@@ -37,8 +37,8 @@ public partial class App : Application
         var settings = Settings.Load();
         UiScale.Set(settings.UiScale);
         Motion.Disabled = settings.DisableAnimations;
+        PrepareSystem(); // the language of the system comes from the desktop, too
         LocalizationService.ApplyCurrentCulture(settings.Language);
-        PrepareSystem();
         var app = new App { _settings = settings, _dropped = args };
         app.InitializeComponent();
         return app.Run();

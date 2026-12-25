@@ -11,7 +11,7 @@ public static partial class Names
 {
     [GeneratedRegex(@"\((x86|x64|arm64|64[- ]?bit|32[- ]?bit|user|machine|remove only|[a-z]{2}([-_][A-Za-z]{2})?|\d[\d.]*)[^)]*\)", RegexOptions.IgnoreCase)]
     private static partial Regex Bracketed();
-    [GeneratedRegex(@"(?<=\s|^)(v|ver\.?|version)?\s*\d+(\.\d+)+([-+.][\w.]+)?(?=\s|$)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<=\s|^)(v|ver\.?|version|release|build)?\s*\d+(\.\d+)+([-+.][\w.]+)?(?=\s|$)", RegexOptions.IgnoreCase)]
     private static partial Regex VersionNumber();
     [GeneratedRegex(@"\s+-\s+(x86|x64|arm64|[a-z]{2}-[a-z]{2})$|\s+(x86|x64|arm64|64-bit|32-bit)$", RegexOptions.IgnoreCase)]
     private static partial Regex Architecture();

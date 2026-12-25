@@ -113,13 +113,13 @@ public sealed class LeftoverFinder(Computer computer, Footprint footprint, IRead
     }
 
     /// <summary>Folders in a place where every app has one: by its name, or in the folder of its publisher.</summary>
-    private void Shelf(string shelf, bool admin = false, bool publishers = true)
+    private void Shelf(string shelf, bool admin = false, bool publishers = true, Confidence most = Confidence.Sure)
     {
         foreach (var folder in Files.Folders(shelf))
         {
             string name = Path.GetFileName(folder);
             if (Rate(name) is { } rated)
-                Add(LeftoverKind.Folder, folder, rated.Confidence, rated.Reason, admin);
+                Add(LeftoverKind.Folder, folder, rated.Confidence < most ? rated.Confidence : most, rated.Confidence > most ? "It has the name of the app. Another program could use it too." : rated.Reason, admin);
             if (publishers && IsPublisher(name) && !Files.IsLink(folder))
                 foreach (var inner in Files.Folders(folder))
                     if (RateInsidePublisher(Path.GetFileName(inner)) is { } inside)
@@ -313,7 +313,12 @@ public sealed class LeftoverFinder(Computer computer, Footprint footprint, IRead
         string library = _paths.Library, shared = _paths.InRoot("/Library");
         string? id = _app.SystemName;
         if (_app.Source == AppSource.BrewFormula)
+        {
+            // Tools for the terminal keep things where Linux does. macOS can have one of the same name, which stays: never sure.
+            foreach (var place in (string[])[".config", ".cache", ".local/share", ".local/state"])
+                Shelf(Path.Combine(_paths.Home, place), publishers: false, most: Confidence.Likely);
             return;
+        }
 
         // With force, the app itself.
         if (_app.Location is { } bundle && bundle.EndsWith(".app", StringComparison.OrdinalIgnoreCase))

@@ -11,6 +11,8 @@ public class NamesTests
     [InlineData("Mozilla Firefox (x64 en-US)", "Mozilla Firefox")]
     [InlineData("7-Zip 24.08 (x64)", "7-Zip")]
     [InlineData("Notepad++ (64-bit x64)", "Notepad++")]
+    [InlineData("PuTTY release 0.83 (64-bit)", "PuTTY")]
+    [InlineData("Release Notes 2", "Release Notes 2")]
     [InlineData("Paint.NET", "Paint.NET")]
     [InlineData("Office 2021", "Office 2021")]
     [InlineData("3.14", "3.14")]

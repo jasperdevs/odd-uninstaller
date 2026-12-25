@@ -129,7 +129,7 @@ public static class CommandLine
     {
         var leftovers = await engine.FindLeftoversAsync(await engine.RememberAsync(app), installed);
         await ShowAsync(leftovers, output);
-        await output.WriteLineAsync($"\n{leftovers.Count} things belong to {app.Name}. Nothing was changed.");
+        await output.WriteLineAsync($"\n{(leftovers.Count == 0 ? "Nothing was found that belongs" : leftovers.Count == 1 ? "1 thing belongs" : $"{leftovers.Count} things belong")} to {app.Name}. Nothing was changed.");
         return 0;
     }
 
@@ -196,9 +196,11 @@ public static class CommandLine
         var entry = await engine.CleanAsync(app, chosen, itself, installed);
         foreach (var item in entry.Items.Where(item => item.Error is not null))
             await output.WriteLineAsync($"Still there: {item.Path}\n    {item.Error}");
-        await output.WriteLineAsync($"{entry.Items.Count(item => item.Error is null)} things removed. To put them back: OddUninstaller undo {entry.Id}");
+        await output.WriteLineAsync(entry.Items.Count(item => item.Error is null) is > 0 and var gone ? $"{Things(gone)} removed. To put back: OddUninstaller undo {entry.Id}" : "Nothing else was removed.");
         return entry.Items.Any(item => item.Error is not null) ? 1 : 0;
     }
+
+    private static string Things(int count) => count == 1 ? "1 thing" : $"{count} things";
 
     public static string TrashName(UninstallEngine engine) => engine.Computer.Kind == SystemKind.Windows ? "Recycle Bin" : "Trash";
 
@@ -212,7 +214,7 @@ public static class CommandLine
         }
 
         foreach (var entry in entries)
-            await output.WriteLineAsync($"{entry.Id}  {entry.AppName} {entry.Version}  {entry.Items.Count(item => item.Error is null)} things{(UninstallEngine.CanUndo(entry) ? "" : ", nothing to put back")}");
+            await output.WriteLineAsync($"{entry.Id}  {entry.AppName} {entry.Version}  {Things(entry.Items.Count(item => item.Error is null))}{(UninstallEngine.CanUndo(entry) ? "" : ", nothing to put back")}");
         if (entries.Count == 0)
             await output.WriteLineAsync("Nothing was removed yet.");
         return 0;
@@ -232,7 +234,7 @@ public static class CommandLine
         var failed = await engine.UndoAsync(entry);
         foreach (var one in failed)
             await output.WriteLineAsync($"Not put back: {one.Path}\n    {one.Error}");
-        await output.WriteLineAsync($"{entry.Items.Count(item => item.Restored)} things are back.");
+        await output.WriteLineAsync(entry.Items.Count(item => item.Restored) is 1 ? "1 thing is back." : $"{entry.Items.Count(item => item.Restored)} things are back.");
         return failed.Count > 0 ? 1 : 0;
     }
 }

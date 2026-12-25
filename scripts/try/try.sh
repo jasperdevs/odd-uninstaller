@@ -40,7 +40,7 @@ macOS)
     hdiutil attach "$old"/App-OddUninstaller-Mac-*.dmg -nobrowse -mountpoint "$RUNNER_TEMP/image"
     cp -R "$RUNNER_TEMP/image/OddUninstaller.app" /Applications/
     hdiutil detach "$RUNNER_TEMP/image"
-    codesign --verify --deep --strict --verbose=2 /Applications/OddUninstaller.app
+    codesign --verify --deep --strict /Applications/OddUninstaller.app
     app=/Applications/OddUninstaller.app/Contents/MacOS/OddUninstaller
     feed=$new
     sudo=()
@@ -74,6 +74,33 @@ look 2-updated 12
 check "the window of the new version stays open" kill -0 $window
 kill $window || true
 sleep 2
+
+say "How fast it opens, and how much memory it takes after 15 seconds"
+case $RUNNER_OS in
+Windows)
+    powershell -NoProfile -Command "foreach (\$i in 1..3) { \$t=[Diagnostics.Stopwatch]::StartNew(); \$p=Start-Process '$(cygpath -w "$app")' -PassThru; while (\$p.MainWindowHandle -eq 0 -and \$t.Elapsed.TotalSeconds -lt 30) { Start-Sleep -Milliseconds 5; \$p.Refresh() }; \$ms=\$t.ElapsedMilliseconds; Start-Sleep 15; \$m=(Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Filter \"IDProcess=\$(\$p.Id)\").WorkingSetPrivate/1MB; 'window after {0} ms, {1:n0} MB' -f \$ms,\$m; \$p.Kill(); \$p.WaitForExit() }"
+    ;;
+Linux)
+    for _ in 1 2 3; do
+        from=$(date +%s%N)
+        "$app" & window=$!
+        timeout 30 xdotool search --sync --onlyvisible --name OddUninstaller > /dev/null || true
+        echo "window after $((($(date +%s%N) - from) / 1000000)) ms"
+        sleep 15
+        for id in $(pgrep -f OddUninstaller); do awk -v id="$id" '/^Pss:/{print "process " id ": " int($2 / 1024) " MB"}' "/proc/$id/smaps_rollup" 2>/dev/null || true; done
+        kill $window || true
+        sleep 2
+    done
+    ;;
+macOS)
+    "$app" & window=$!
+    sleep 15
+    footprint $window 2>/dev/null | grep -i "footprint:" | head -1 || true
+    kill $window || true
+    sleep 2
+    ;;
+esac
+du -m "$new"/App-*
 
 say "The list"
 "$app" list | tail -3
@@ -115,7 +142,13 @@ macOS)
     brew install --cask rectangle > /dev/null
     remove "Rectangle" "$HOME/Library/Application Support/Rectangle" test -e /Applications/Rectangle.app
     brew install cowsay > /dev/null
-    remove "cowsay" "$HOME/.config/cowsay" test -e "$(brew --prefix)/bin/cowsay"
+    say "Remove cowsay"
+    tool=$(brew --prefix)/bin/cowsay
+    mkdir -p "$HOME/.config/cowsay"
+    check "it is there" test -e "$tool"
+    check "it was removed" "$app" remove cowsay --yes
+    check "it is gone" not test -e "$tool"
+    check "its settings stay, because macOS could have it too" test -d "$HOME/.config/cowsay"
     # An app that nothing installed, with a bundle id of its own.
     mkdir -p "/Applications/Odd Sample.app/Contents/MacOS"
     printf '#!/bin/sh\nsleep 100\n' > "/Applications/Odd Sample.app/Contents/MacOS/sample"
@@ -143,7 +176,7 @@ Linux)
     fi
     say "Never remove what the system needs"
     check "it says no to the C library" not "${as[@]}" "$app" remove libc6 --yes
-    check "it is still there" dpkg -s libc6 -- > /dev/null
+    check "it is still there" dpkg -s libc6 > /dev/null
     ;;
 esac
 

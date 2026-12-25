@@ -46,6 +46,19 @@ public class MacTests
         Assert.True(File.Exists(Path.Combine(app.Location!, "Contents", "Info.plist")));
     }
 
+    /// <summary>macOS brings some of the same tools, which use the same settings.</summary>
+    [Fact]
+    public async Task IsNeverSureAboutSettingsOfTheTerminal()
+    {
+        using var system = new StandIn(SystemKind.Mac);
+        system.Write("home/me/.config/starling/config");
+        system.Write("home/me/.config/starling-of-somebody-else/config");
+        var tool = new InstalledApp { Id = "starling", Name = "starling", SystemName = "starling", Source = AppSource.BrewFormula };
+        var found = await system.Engine.FindLeftoversAsync(await system.Engine.RememberAsync(tool), []);
+        Assert.Equal([Confidence.Likely, Confidence.Unsure], found.Select(one => one.Confidence));
+        Assert.EndsWith("starling", found[0].Path);
+    }
+
     [Fact]
     public async Task UsesHomebrewsList()
     {
