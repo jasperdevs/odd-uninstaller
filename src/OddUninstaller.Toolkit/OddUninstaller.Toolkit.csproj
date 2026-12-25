@@ -23,6 +23,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="OddUninstaller" />
     <InternalsVisibleTo Include="OddUninstaller.Desktop.Tests" />
+    <InternalsVisibleTo Include="OddUninstaller.Photos" />
   </ItemGroup>
 
   <!-- The same versions as OddSnap.Toolkit.csproj. The Skia version is the one Avalonia is built for. -->

@@ -33,6 +33,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="OddUninstaller.Desktop.Tests" />
+    <InternalsVisibleTo Include="OddUninstaller.Photos" />
   </ItemGroup>
 
   <!-- The windows are the same .xaml files as on Windows. -->

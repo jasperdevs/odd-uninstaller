@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Opens the real window on a Mac, with made-up apps in it, and takes the pictures of the website. scripts/site/mac.sh
+       starts it on GitHub. It is not a part of the app. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <RollForward>Major</RollForward>
+    <NoWarn>$(NoWarn);CS0436;CA1416</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\OddUninstaller.Tests\StandIn.cs;..\OddUninstaller.Tests\Demo.cs;..\OddUninstaller.Windows.Tests\DemoWindow.cs" LinkBase="Shared" />
+    <ProjectReference Include="..\OddUninstaller.Desktop\OddUninstaller.Desktop.csproj" />
+  </ItemGroup>
+
+  <!-- The Rust engine, beside the program. -->
+  <Import Project="..\..\core\csharp\Native.targets" />
+
+</Project>

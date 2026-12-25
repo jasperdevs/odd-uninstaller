@@ -4,7 +4,7 @@ name: Build
 on:
   push:
     branches: [main]
-    paths-ignore: [site/**, scripts/site/**, "**.md", .github/workflows/site.yml]
+    paths-ignore: [site/**, scripts/site/**, "**.md", .github/workflows/site.yml, .github/workflows/pictures.yml]
   pull_request:
   workflow_dispatch:
   workflow_call:
